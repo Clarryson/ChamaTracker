@@ -12,3 +12,4 @@ export * from './guards/auth.guard.js';
 export * from './guards/roles.guard.js';
 export * from './interfaces/authenticated-request.interface.js';
 export * from './middleware/correlation-id.middleware.js';
+export * from './utils/money.util.js';

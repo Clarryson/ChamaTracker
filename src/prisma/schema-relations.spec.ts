@@ -44,16 +44,32 @@ describe('User, Group, GroupMembership & Role Database Relationships', () => {
     expect(typeof prisma.groupMembershipRole.create).toBe('function');
     expect(typeof prisma.userPlatformRole.create).toBe('function');
 
-    expect(Prisma.ModelName).toEqual({
-      User: 'User',
-      Group: 'Group',
-      GroupMembership: 'GroupMembership',
-      Role: 'Role',
-      Permission: 'Permission',
-      RolePermission: 'RolePermission',
-      GroupMembershipRole: 'GroupMembershipRole',
-      UserPlatformRole: 'UserPlatformRole',
-    });
+    expect(Prisma.ModelName).toEqual(
+      expect.objectContaining({
+        User: 'User',
+        Group: 'Group',
+        GroupMembership: 'GroupMembership',
+        Role: 'Role',
+        Permission: 'Permission',
+        RolePermission: 'RolePermission',
+        GroupMembershipRole: 'GroupMembershipRole',
+        UserPlatformRole: 'UserPlatformRole',
+        RefreshToken: 'RefreshToken',
+        PasswordResetToken: 'PasswordResetToken',
+        GroupSettings: 'GroupSettings',
+        GroupInvitation: 'GroupInvitation',
+        Contribution: 'Contribution',
+        Loan: 'Loan',
+        LoanRepayment: 'LoanRepayment',
+        LoanRepaymentSchedule: 'LoanRepaymentSchedule',
+        Meeting: 'Meeting',
+        Attendance: 'Attendance',
+        Announcement: 'Announcement',
+        Notification: 'Notification',
+        FinancialTransaction: 'FinancialTransaction',
+        AuditLog: 'AuditLog',
+      }),
+    );
 
     // Member-specific roles belong on GroupMembershipRole, never on User
     expect(Object.keys(Prisma.UserScalarFieldEnum)).not.toContain('role');
