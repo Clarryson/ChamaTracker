@@ -1,5 +1,6 @@
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import cookieParser from 'cookie-parser';
 import type { AppConfigService } from './config/app-config.service.js';
 
 export interface ConfigureAppOptions {
@@ -7,7 +8,7 @@ export interface ConfigureAppOptions {
 }
 
 /**
- * Applies shared HTTP configuration (global prefix, ValidationPipe, Swagger)
+ * Applies shared HTTP configuration (CORS, cookies, global prefix, ValidationPipe, Swagger)
  * across both production bootstrap and E2E integration tests.
  */
 export function configureApp(
@@ -15,6 +16,11 @@ export function configureApp(
   config: AppConfigService,
   options: ConfigureAppOptions = {},
 ): void {
+  app.enableCors({
+    origin: true,
+    credentials: true,
+  });
+  app.use(cookieParser());
   app.setGlobalPrefix(config.apiPrefix);
   app.useGlobalPipes(
     new ValidationPipe({
@@ -27,9 +33,12 @@ export function configureApp(
 
   if (options.enableSwagger ?? !config.isProduction) {
     const swaggerConfig = new DocumentBuilder()
-      .setTitle('Chama Africa (Chamify Africa) API')
-      .setDescription('Backend API for Chama savings, groups, and memberships')
+      .setTitle('Chama Tracker API')
+      .setDescription(
+        'REST API for Chama Tracker — Kenyan savings groups, contributions, loans, repayments, meetings, announcements, and financial reports',
+      )
       .setVersion('1.0.0')
+      .addBearerAuth()
       .build();
 
     const document = SwaggerModule.createDocument(app, swaggerConfig);

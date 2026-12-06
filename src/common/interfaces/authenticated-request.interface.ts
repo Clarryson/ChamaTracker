@@ -5,6 +5,8 @@ export interface AuthenticatedUser {
   id: string;
   email?: string;
   roles: ChamaRoleType[];
+  groupId?: string | null;
+  membershipId?: string | null;
 }
 
 export interface AuthenticatedRequest extends Request {

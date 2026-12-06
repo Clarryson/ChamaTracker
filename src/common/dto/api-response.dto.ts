@@ -17,6 +17,7 @@ export interface PaginatedMetaDto {
 
 export interface ApiSuccessResponseDto<T> {
   success: true;
+  message?: string;
   data: T;
   meta?: PaginatedMetaDto;
 }
