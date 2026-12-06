@@ -1,0 +1,255 @@
+// Prisma 7 schema for Chama Africa (Chamify Africa)
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+
+  @@map("user_status")
+}
+
+enum GroupType {
+  SAVINGS
+  MERRY_GO_ROUND
+  TABLE_BANKING
+  WELFARE
+  INVESTMENT
+  HYBRID
+
+  @@map("group_type")
+}
+
+enum GroupStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  ARCHIVED
+
+  @@map("group_status")
+}
+
+enum MembershipStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  EXITED
+  REMOVED
+
+  @@map("membership_status")
+}
+
+enum RoleScope {
+  PLATFORM
+  GROUP
+
+  @@map("role_scope")
+}
+
+enum GroupRoleCode {
+  GROUP_ADMIN
+  CHAIRPERSON
+  TREASURER
+  SECRETARY
+  LOAN_OFFICER
+  MEMBER
+
+  @@map("group_role_code")
+}
+
+enum PlatformRoleCode {
+  PLATFORM_SUPER_ADMIN
+  PLATFORM_ADMIN
+  PLATFORM_SUPPORT
+  PLATFORM_AUDITOR
+
+  @@map("platform_role_code")
+}
+
+model User {
+  id              String     @id @default(uuid()) @db.Uuid
+  fullName        String     @map("full_name") @db.VarChar(150)
+  email           String     @unique @db.VarChar(255)
+  phoneNumber     String?    @unique @map("phone_number") @db.VarChar(32)
+  passwordHash    String?    @map("password_hash") @db.VarChar(255)
+  status          UserStatus @default(PENDING_VERIFICATION)
+  isEmailVerified Boolean    @default(false) @map("is_email_verified")
+  isPhoneVerified Boolean    @default(false) @map("is_phone_verified")
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createdGroups          Group[]               @relation("GroupCreator")
+  memberships            GroupMembership[]     @relation("UserMemberships")
+  invitedMemberships     GroupMembership[]     @relation("MembershipInviter")
+  assignedGroupRoles     GroupMembershipRole[] @relation("RoleAssigner")
+  platformRoles          UserPlatformRole[]    @relation("UserPlatformRoles")
+  assignedPlatformRoles  UserPlatformRole[]    @relation("PlatformRoleAssigner")
+  grantedRolePermissions RolePermission[]      @relation("RolePermissionGranter")
+
+  @@index([status], map: "idx_users_status")
+  @@index([createdAt], map: "idx_users_created_at")
+  @@map("users")
+}
+
+model Group {
+  id                    String      @id @default(uuid()) @db.Uuid
+  name                  String      @db.VarChar(150)
+  code                  String      @unique @db.VarChar(32)
+  description           String?     @db.Text
+  type                  GroupType   @default(SAVINGS) @map("group_type")
+  isRegistered          Boolean     @default(false) @map("is_registered")
+  registrationNumber    String?     @unique @map("registration_number") @db.VarChar(100)
+  registrationAuthority String?     @map("registration_authority") @db.VarChar(150)
+  registeredAt          DateTime?   @map("registered_at") @db.Timestamptz(6)
+  location              String?     @db.VarChar(150)
+  currency              String      @default("KES") @db.VarChar(3)
+  status                GroupStatus @default(ACTIVE)
+  createdById           String      @map("created_by_id") @db.Uuid
+  createdAt             DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createdBy   User              @relation("GroupCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  memberships GroupMembership[] @relation("GroupMemberships")
+  customRoles Role[]            @relation("GroupRoles")
+
+  @@index([createdById], map: "idx_groups_created_by_id")
+  @@index([status], map: "idx_groups_status")
+  @@index([type], map: "idx_groups_type")
+  @@index([name], map: "idx_groups_name")
+  @@index([createdAt], map: "idx_groups_created_at")
+  @@map("groups")
+}
+
+model GroupMembership {
+  id          String           @id @default(uuid()) @db.Uuid
+  groupId     String           @map("group_id") @db.Uuid
+  userId      String           @map("user_id") @db.Uuid
+  status      MembershipStatus @default(ACTIVE)
+  joinedAt    DateTime         @default(now()) @map("joined_at") @db.Timestamptz(6)
+  exitedAt    DateTime?        @map("exited_at") @db.Timestamptz(6)
+  exitReason  String?          @map("exit_reason") @db.VarChar(255)
+  invitedById String?          @map("invited_by_id") @db.Uuid
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  group     Group                 @relation("GroupMemberships", fields: [groupId], references: [id], onDelete: Restrict)
+  user      User                  @relation("UserMemberships", fields: [userId], references: [id], onDelete: Restrict)
+  invitedBy User?                 @relation("MembershipInviter", fields: [invitedById], references: [id], onDelete: SetNull)
+  roles     GroupMembershipRole[]
+
+  // Composite unique key lets GroupMembershipRole reference (id, group_id) directly,
+  // enforcing group isolation at the foreign-key level.
+  @@unique([id, groupId], map: "uq_group_memberships_id_group")
+  @@index([groupId, userId], map: "idx_group_memberships_group_user")
+  @@index([userId, status], map: "idx_group_memberships_user_status")
+  @@index([groupId, status], map: "idx_group_memberships_group_status")
+  @@index([joinedAt], map: "idx_group_memberships_joined_at")
+  @@map("group_memberships")
+}
+
+model Role {
+  id           String            @id @default(uuid()) @db.Uuid
+  scope        RoleScope         @default(GROUP)
+  groupId      String?           @map("group_id") @db.Uuid
+  code         GroupRoleCode?
+  platformCode PlatformRoleCode? @map("platform_code")
+  slug         String            @db.VarChar(64)
+  name         String            @db.VarChar(100)
+  description  String?           @db.Text
+  isSystem     Boolean           @default(false) @map("is_system")
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  group               Group?                @relation("GroupRoles", fields: [groupId], references: [id], onDelete: Cascade)
+  membershipRoles     GroupMembershipRole[]
+  platformAssignments UserPlatformRole[]
+  permissions         RolePermission[]
+
+  @@unique([groupId, slug], map: "uq_roles_group_slug")
+  @@index([scope], map: "idx_roles_scope")
+  @@index([code], map: "idx_roles_code")
+  @@index([platformCode], map: "idx_roles_platform_code")
+  @@index([isSystem], map: "idx_roles_is_system")
+  @@map("roles")
+}
+
+model Permission {
+  id          String    @id @default(uuid()) @db.Uuid
+  key         String    @unique @db.VarChar(100)
+  resource    String    @db.VarChar(50)
+  action      String    @db.VarChar(50)
+  scope       RoleScope @default(GROUP)
+  description String?   @db.Text
+  isSystem    Boolean   @default(true) @map("is_system")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  rolePermissions RolePermission[]
+
+  @@unique([resource, action, scope], map: "uq_permissions_resource_action_scope")
+  @@index([scope], map: "idx_permissions_scope")
+  @@index([resource], map: "idx_permissions_resource")
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           String   @id @default(uuid()) @db.Uuid
+  roleId       String   @map("role_id") @db.Uuid
+  permissionId String   @map("permission_id") @db.Uuid
+  grantedAt    DateTime @default(now()) @map("granted_at") @db.Timestamptz(6)
+  grantedById  String?  @map("granted_by_id") @db.Uuid
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  grantedBy  User?      @relation("RolePermissionGranter", fields: [grantedById], references: [id], onDelete: SetNull)
+
+  @@unique([roleId, permissionId], map: "uq_role_permissions_role_permission")
+  @@index([permissionId], map: "idx_role_permissions_permission_id")
+  @@map("role_permissions")
+}
+
+model GroupMembershipRole {
+  id           String    @id @default(uuid()) @db.Uuid
+  membershipId String    @map("membership_id") @db.Uuid
+  groupId      String    @map("group_id") @db.Uuid
+  roleId       String    @map("role_id") @db.Uuid
+  assignedById String?   @map("assigned_by_id") @db.Uuid
+  assignedAt   DateTime  @default(now()) @map("assigned_at") @db.Timestamptz(6)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  membership GroupMembership @relation(fields: [membershipId, groupId], references: [id, groupId], onDelete: Cascade)
+  role       Role            @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  assignedBy User?           @relation("RoleAssigner", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@index([membershipId, roleId], map: "idx_membership_roles_membership_role")
+  @@index([groupId], map: "idx_membership_roles_group_id")
+  @@index([roleId], map: "idx_membership_roles_role_id")
+  @@map("group_membership_roles")
+}
+
+model UserPlatformRole {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  roleId       String    @map("role_id") @db.Uuid
+  assignedById String?   @map("assigned_by_id") @db.Uuid
+  assignedAt   DateTime  @default(now()) @map("assigned_at") @db.Timestamptz(6)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  user       User  @relation("UserPlatformRoles", fields: [userId], references: [id], onDelete: Cascade)
+  role       Role  @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  assignedBy User? @relation("PlatformRoleAssigner", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, roleId], map: "idx_user_platform_roles_user_role")
+  @@index([roleId], map: "idx_user_platform_roles_role_id")
+  @@map("user_platform_roles")
+}
