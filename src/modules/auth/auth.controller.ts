@@ -50,20 +50,22 @@ export class AuthController {
   ) {}
 
   private setRefreshCookie(res: Response, token: string): void {
+    const isProd = this.configService?.isProduction ?? false;
     res.cookie(REFRESH_COOKIE_NAME, token, {
       httpOnly: true,
-      secure: this.configService?.isProduction ?? false,
-      sameSite: 'lax',
+      secure: isProd,
+      sameSite: isProd ? 'none' : 'lax',
       maxAge: REFRESH_COOKIE_MAX_AGE_MS,
       path: '/',
     });
   }
 
   private clearRefreshCookie(res: Response): void {
+    const isProd = this.configService?.isProduction ?? false;
     res.clearCookie(REFRESH_COOKIE_NAME, {
       httpOnly: true,
-      secure: this.configService?.isProduction ?? false,
-      sameSite: 'lax',
+      secure: isProd,
+      sameSite: isProd ? 'none' : 'lax',
       path: '/',
     });
   }
