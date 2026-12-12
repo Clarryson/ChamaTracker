@@ -6,9 +6,13 @@ import type {
 
 const DEFAULT_API_BASE = '/api/v1';
 
-export const API_BASE_URL: string = (
+const rawApiBase = (
   import.meta.env.VITE_API_URL || DEFAULT_API_BASE
 ).replace(/\/+$/, '');
+
+export const API_BASE_URL: string = /\/api\/v\d+$/.test(rawApiBase)
+  ? rawApiBase
+  : `${rawApiBase}/api/v1`;
 
 export class ApiError extends Error {
   readonly statusCode: number;
