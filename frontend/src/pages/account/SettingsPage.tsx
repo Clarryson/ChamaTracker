@@ -1,12 +1,18 @@
 import { useState, type FormEvent } from 'react';
 import { KeyRound, ShieldCheck } from 'lucide-react';
 import { ApiError, usersApi } from '@/api';
-import { Card, ErrorBanner, PageHeader, StatusBadge } from '@/components/ui';
+import {
+  Card,
+  ErrorBanner,
+  PageHeader,
+  PasswordInput,
+  StatusBadge,
+} from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 
 export function SettingsPage() {
-  const { user, isDemoMode } = useAuth();
+  const { user } = useAuth();
   const { showToast } = useToast();
 
   const [currentPassword, setCurrentPassword] = useState('');
@@ -33,13 +39,6 @@ export function SettingsPage() {
 
     setSaving(true);
     try {
-      if (isDemoMode) {
-        showToast('Password updated (Demo Preview)', 'success');
-        setCurrentPassword('');
-        setNewPassword('');
-        setConfirmPassword('');
-        return;
-      }
       await usersApi.changePassword({ currentPassword, newPassword });
       showToast('Password changed successfully', 'success');
       setCurrentPassword('');
@@ -64,7 +63,7 @@ export function SettingsPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="p-6">
           <div className="mb-4 flex items-center gap-2">
-            <KeyRound className="h-5 w-5 text-emerald-700" />
+            <KeyRound className="h-5 w-5 text-emerald-700" aria-hidden="true" />
             <h2 className="text-lg font-bold text-emerald-950">
               Change Password
             </h2>
@@ -78,42 +77,48 @@ export function SettingsPage() {
 
           <form onSubmit={handlePasswordChange} className="space-y-4">
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="settings-current-pw"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 Current Password
               </label>
-              <input
-                type="password"
-                required
+              <PasswordInput
+                id="settings-current-pw"
                 value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                className="w-full rounded-xl border border-emerald-200 px-3.5 py-2 text-sm outline-none focus:border-emerald-600"
+                onChange={setCurrentPassword}
+                autoComplete="current-password"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="settings-new-pw"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 New Password
               </label>
-              <input
-                type="password"
-                required
-                minLength={8}
+              <PasswordInput
+                id="settings-new-pw"
                 value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full rounded-xl border border-emerald-200 px-3.5 py-2 text-sm outline-none focus:border-emerald-600"
+                onChange={setNewPassword}
+                minLength={8}
+                autoComplete="new-password"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="settings-confirm-pw"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 Confirm New Password
               </label>
-              <input
-                type="password"
-                required
+              <PasswordInput
+                id="settings-confirm-pw"
                 value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className="w-full rounded-xl border border-emerald-200 px-3.5 py-2 text-sm outline-none focus:border-emerald-600"
+                onChange={setConfirmPassword}
+                autoComplete="new-password"
               />
             </div>
 
@@ -129,7 +134,7 @@ export function SettingsPage() {
 
         <Card className="p-6">
           <div className="mb-4 flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5 text-emerald-700" />
+            <ShieldCheck className="h-5 w-5 text-emerald-700" aria-hidden="true" />
             <h2 className="text-lg font-bold text-emerald-950">
               Security &amp; Verification
             </h2>

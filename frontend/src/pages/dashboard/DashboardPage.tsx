@@ -25,12 +25,6 @@ import {
   loanStatusTone,
 } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
-import {
-  DEMO_ANNOUNCEMENTS,
-  DEMO_GROUP_DASHBOARD,
-  DEMO_MEETINGS,
-  DEMO_MEMBER_SUMMARY,
-} from '@/data/demoData';
 import type {
   GroupDashboardData,
   MemberFinancialSummary,
@@ -40,7 +34,7 @@ import { formatMoney } from '@/utils/money';
 import { isOfficial, ROLE_LABELS } from '@/utils/permissions';
 
 export function DashboardPage() {
-  const { user, group, isDemoMode } = useAuth();
+  const { user, group } = useAuth();
   const navigate = useNavigate();
 
   const role = user?.role ?? null;
@@ -63,15 +57,6 @@ export function DashboardPage() {
     setLoading(true);
     setError(null);
     try {
-      if (isDemoMode) {
-        if (isOfficial(role)) {
-          setGroupDash(DEMO_GROUP_DASHBOARD);
-        } else {
-          setMemberDash(DEMO_MEMBER_SUMMARY);
-        }
-        return;
-      }
-
       if (isOfficial(role)) {
         const data = await reportsApi.getDashboard(groupId);
         setGroupDash(data);
@@ -93,66 +78,81 @@ export function DashboardPage() {
   useEffect(() => {
     void loadDashboard();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groupId, role, isDemoMode]);
+  }, [groupId, role]);
 
   if (!groupId) {
     return (
       <div>
         <PageHeader
           title="Welcome to Chama Tracker"
-          subtitle="You do not belong to a chama yet. Create your own savings group or accept an invitation."
+          subtitle="You do not belong to a chama yet. Create a new savings group or open an invitation."
         />
         <div className="grid gap-6 md:grid-cols-2">
           <Card className="p-6">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+            <div
+              aria-hidden="true"
+              className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700"
+            >
               <Building2 className="h-6 w-6" />
             </div>
             <h2 className="mt-4 text-lg font-bold text-emerald-950">
               Start a New Chama
             </h2>
             <p className="mt-1.5 text-sm text-slate-600">
-              Create your group profile, configure contribution frequency and
-              amount, and automatically become the Chairperson.
+              Set up your group profile and contribution schedule. As the
+              creator, you will be assigned the Chairperson role.
             </p>
             <Link
               to="/group"
               className="mt-5 inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4" aria-hidden="true" />
               Create Chama Group
             </Link>
           </Card>
 
           <Card className="p-6">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-100 text-teal-700">
+            <div
+              aria-hidden="true"
+              className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-100 text-teal-700"
+            >
               <Users className="h-6 w-6" />
             </div>
             <h2 className="mt-4 text-lg font-bold text-emerald-950">
-              Have an Invitation Token?
+              Accept an Invitation
             </h2>
             <p className="mt-1.5 text-sm text-slate-600">
               Paste the invitation token shared by your chama Chairperson to
               review and accept your membership.
             </p>
-            <div className="mt-4 flex gap-2">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (inviteTokenInput.trim()) {
+                  navigate(`/invitations/${inviteTokenInput.trim()}`);
+                }
+              }}
+              className="mt-4 flex gap-2"
+            >
+              <label htmlFor="invite-token-input" className="sr-only">
+                Invitation token
+              </label>
               <input
+                id="invite-token-input"
                 type="text"
                 value={inviteTokenInput}
                 onChange={(e) => setInviteTokenInput(e.target.value)}
                 placeholder="Paste invitation token..."
-                className="flex-1 rounded-xl border border-emerald-200 px-3.5 py-2 text-sm outline-none focus:border-emerald-600"
+                className="flex-1 rounded-xl border border-emerald-200 px-3.5 py-2 text-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
               />
               <button
-                type="button"
+                type="submit"
                 disabled={!inviteTokenInput.trim()}
-                onClick={() =>
-                  navigate(`/invitations/${inviteTokenInput.trim()}`)
-                }
                 className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
               >
                 Open
               </button>
-            </div>
+            </form>
           </Card>
         </div>
       </div>
@@ -177,7 +177,7 @@ export function DashboardPage() {
     return (
       <div className="space-y-6">
         <PageHeader
-          title="My Chama Dashboard"
+          title="My Dashboard"
           subtitle={`Personal savings and loan standing in ${group?.name ?? 'your chama'}`}
           actions={
             <>
@@ -185,7 +185,7 @@ export function DashboardPage() {
                 to="/loans"
                 className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
               >
-                <HandCoins className="h-4 w-4" />
+                <HandCoins className="h-4 w-4" aria-hidden="true" />
                 Apply for Loan
               </Link>
               <Link
@@ -208,7 +208,11 @@ export function DashboardPage() {
           <StatCard
             label="Contribution Arrears"
             value={formatMoney(memberDash.contributions.arrears, currency)}
-            hint="Settled with Treasurer"
+            hint={
+              memberDash.contributions.arrears === '0.00'
+                ? 'Up to date'
+                : 'Balance owed to group'
+            }
             icon={<AlertCircle className="h-5 w-5" />}
             accent={
               memberDash.contributions.arrears !== '0.00' ? 'amber' : 'emerald'
@@ -240,7 +244,7 @@ export function DashboardPage() {
                 to="/meetings"
                 className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
               >
-                View all <ArrowUpRight className="h-3.5 w-3.5" />
+                View all <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </div>
             {memberDash.upcomingMeetings.length === 0 ? (
@@ -263,7 +267,7 @@ export function DashboardPage() {
                       <StatusBadge label={mtg.status} tone="green" />
                     </div>
                     <p className="mt-1 text-xs text-slate-600">
-                      {formatDateTime(mtg.meetingDate)} • {mtg.location || 'TBA'}
+                      {formatDateTime(mtg.meetingDate)} • {mtg.location || 'Venue TBA'}
                     </p>
                   </Link>
                 ))}
@@ -280,7 +284,7 @@ export function DashboardPage() {
                 to="/profile"
                 className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
               >
-                Full log <ArrowUpRight className="h-3.5 w-3.5" />
+                Full log <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </div>
             {memberDash.recentActivities.length === 0 ? (
@@ -321,36 +325,28 @@ export function DashboardPage() {
 
   // SECRETARY DASHBOARD
   if (role === 'SECRETARY' && groupDash) {
-    const meetings = groupDash.upcomingMeetings?.length
-      ? groupDash.upcomingMeetings
-      : isDemoMode
-        ? DEMO_MEETINGS
-        : [];
-    const announcements = groupDash.recentAnnouncements?.length
-      ? groupDash.recentAnnouncements
-      : isDemoMode
-        ? DEMO_ANNOUNCEMENTS
-        : [];
+    const meetings = groupDash.upcomingMeetings ?? [];
+    const announcements = groupDash.recentAnnouncements ?? [];
 
     return (
       <div className="space-y-6">
         <PageHeader
           title="Secretary Dashboard"
-          subtitle={`Meetings, attendance, and communications for ${groupDash.group.name}`}
+          subtitle={`Meetings, attendance, and announcements for ${groupDash.group.name}`}
           actions={
             <>
               <Link
                 to="/meetings"
                 className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
               >
-                <CalendarDays className="h-4 w-4" />
+                <CalendarDays className="h-4 w-4" aria-hidden="true" />
                 Schedule Meeting
               </Link>
               <Link
                 to="/announcements"
                 className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 py-2 text-sm font-semibold text-emerald-900 hover:bg-emerald-50"
               >
-                <Megaphone className="h-4 w-4" />
+                <Megaphone className="h-4 w-4" aria-hidden="true" />
                 New Announcement
               </Link>
             </>
@@ -361,20 +357,17 @@ export function DashboardPage() {
           <StatCard
             label="Total Members"
             value={String(groupDash.group.totalMembers)}
-            hint="Active group directory"
             icon={<Users className="h-5 w-5" />}
           />
           <StatCard
             label="Upcoming Meetings"
             value={String(meetings.length)}
-            hint="Scheduled sessions"
             icon={<CalendarDays className="h-5 w-5" />}
             accent="teal"
           />
           <StatCard
             label="Recent Announcements"
             value={String(announcements.length)}
-            hint="Published notices"
             icon={<Megaphone className="h-5 w-5" />}
           />
           <StatCard
@@ -382,9 +375,13 @@ export function DashboardPage() {
             value={
               groupDash.attendanceRate !== undefined
                 ? `${groupDash.attendanceRate}%`
-                : 'Tracked'
+                : '—'
             }
-            hint="Latest recorded roll"
+            hint={
+              groupDash.attendanceRate !== undefined
+                ? 'Latest recorded roll'
+                : 'No attendance recorded yet'
+            }
             icon={<CheckCircle2 className="h-5 w-5" />}
           />
         </div>
@@ -420,7 +417,7 @@ export function DashboardPage() {
                       <StatusBadge label={m.status} tone="green" />
                     </div>
                     <p className="mt-1 text-xs text-slate-600">
-                      {formatDateTime(m.meetingDate)} • {m.location || 'TBA'}
+                      {formatDateTime(m.meetingDate)} • {m.location || 'Venue TBA'}
                     </p>
                   </Link>
                 ))}
@@ -485,7 +482,7 @@ export function DashboardPage() {
                 to="/contributions"
                 className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
               >
-                <Plus className="h-4 w-4" />
+                <Plus className="h-4 w-4" aria-hidden="true" />
                 Record Contribution
               </Link>
               <Link
@@ -505,14 +502,14 @@ export function DashboardPage() {
             hint={
               fin.contributionsThisMonth
                 ? `This month: ${formatMoney(fin.contributionsThisMonth, groupDash.group.currency)}`
-                : 'Authoritative group savings'
+                : undefined
             }
             icon={<PiggyBank className="h-5 w-5" />}
           />
           <StatCard
             label="Cash Balance"
             value={formatMoney(fin.cashBalance, groupDash.group.currency)}
-            hint="Net group treasury"
+            hint="Available group balance"
             icon={<Wallet className="h-5 w-5" />}
             accent="teal"
           />

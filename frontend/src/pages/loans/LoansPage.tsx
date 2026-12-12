@@ -11,6 +11,7 @@ import {
 import { ApiError, loansApi } from '@/api';
 import {
   Card,
+  ConfirmDialog,
   EmptyState,
   ErrorBanner,
   LoadingState,
@@ -22,7 +23,6 @@ import {
 } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { DEMO_LOANS } from '@/data/demoData';
 import type { Loan, LoanStatus, PaginationMeta } from '@/types/api.types';
 import { formatDate } from '@/utils/date';
 import {
@@ -37,7 +37,7 @@ import {
 } from '@/utils/permissions';
 
 export function LoansPage() {
-  const { user, group, isDemoMode } = useAuth();
+  const { user, group } = useAuth();
   const { showToast } = useToast();
   const groupId = user?.groupId || group?.id || '';
   const currency = group?.currency || 'KES';
@@ -77,28 +77,15 @@ export function LoansPage() {
   const [rejectTarget, setRejectTarget] = useState<Loan | null>(null);
   const [rejectReason, setRejectReason] = useState('');
 
+  // Disburse confirmation
+  const [disburseTarget, setDisburseTarget] = useState<Loan | null>(null);
+  const [disbursing, setDisbursing] = useState(false);
+
   async function loadLoans(page = 1) {
     if (!groupId) return;
     setLoading(true);
     setError(null);
     try {
-      if (isDemoMode) {
-        let list = [...DEMO_LOANS];
-        if (tab === 'mine') {
-          list = list.filter(
-            (l) =>
-              l.member.userId === user?.id ||
-              l.member.fullName === user?.fullName,
-          );
-        }
-        if (statusFilter) {
-          list = list.filter((l) => l.status === statusFilter);
-        }
-        setLoans(list);
-        setMeta({ page: 1, limit: 10, total: list.length, totalPages: 1 });
-        return;
-      }
-
       if (tab === 'group' && showGroupTab) {
         const res = await loansApi.listGroup(groupId, {
           page,
@@ -124,7 +111,7 @@ export function LoansPage() {
   useEffect(() => {
     void loadLoans(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, statusFilter, groupId, isDemoMode, user?.id]);
+  }, [tab, statusFilter, groupId, user?.id]);
 
   async function handleApply(e: FormEvent) {
     e.preventDefault();
@@ -139,28 +126,6 @@ export function LoansPage() {
         purpose: purpose.trim(),
         repaymentPeriod: Number(repaymentPeriod) || 1,
       };
-      if (isDemoMode) {
-        const created: Loan = {
-          id: `loan-${Date.now()}`,
-          member: {
-            id: 'mem-self',
-            fullName: user?.fullName || 'Member',
-            userId: user?.id,
-          },
-          amount: payload.amount,
-          interestRate: '5.00',
-          repaymentPeriod: payload.repaymentPeriod,
-          purpose: payload.purpose,
-          status: 'PENDING',
-          currency,
-          createdAt: new Date().toISOString(),
-        };
-        setLoans((prev) => [created, ...prev]);
-        showToast('Loan application submitted (Demo Preview)', 'success');
-        setApplyOpen(false);
-        setPurpose('');
-        return;
-      }
       await loansApi.apply(groupId, payload);
       showToast('Loan application submitted for review', 'success');
       setApplyOpen(false);
@@ -188,23 +153,6 @@ export function LoansPage() {
         repaymentPeriod: Number(approvePeriod) || approveTarget.repaymentPeriod,
         comments: comments.trim() || undefined,
       };
-      if (isDemoMode) {
-        setLoans((prev) =>
-          prev.map((l) =>
-            l.id === approveTarget.id
-              ? {
-                  ...l,
-                  status: 'APPROVED',
-                  interestRate: payload.interestRate,
-                  repaymentPeriod: payload.repaymentPeriod,
-                }
-              : l,
-          ),
-        );
-        showToast('Loan approved (Demo Preview)', 'success');
-        setApproveTarget(null);
-        return;
-      }
       await loansApi.approve(approveTarget.id, payload);
       showToast('Loan application approved', 'success');
       setApproveTarget(null);
@@ -224,18 +172,6 @@ export function LoansPage() {
     if (!rejectTarget) return;
     setSubmitting(true);
     try {
-      if (isDemoMode) {
-        setLoans((prev) =>
-          prev.map((l) =>
-            l.id === rejectTarget.id
-              ? { ...l, status: 'REJECTED', rejectionReason: rejectReason }
-              : l,
-          ),
-        );
-        showToast('Loan rejected (Demo Preview)', 'info');
-        setRejectTarget(null);
-        return;
-      }
       await loansApi.reject(rejectTarget.id, { reason: rejectReason.trim() });
       showToast('Loan application rejected', 'info');
       setRejectTarget(null);
@@ -250,38 +186,21 @@ export function LoansPage() {
     }
   }
 
-  async function handleDisburse(loan: Loan) {
-    if (
-      !window.confirm(
-        `Confirm disbursement of ${formatMoney(loan.amount, currency)} to ${loan.member.fullName}? This activates the loan.`,
-      )
-    ) {
-      return;
-    }
+  async function handleConfirmDisburse() {
+    if (!disburseTarget) return;
+    setDisbursing(true);
     try {
-      if (isDemoMode) {
-        setLoans((prev) =>
-          prev.map((l) =>
-            l.id === loan.id
-              ? {
-                  ...l,
-                  status: 'ACTIVE',
-                  disbursedAt: new Date().toISOString(),
-                }
-              : l,
-          ),
-        );
-        showToast('Loan disbursed and now ACTIVE (Demo Preview)', 'success');
-        return;
-      }
-      await loansApi.disburse(loan.id);
+      await loansApi.disburse(disburseTarget.id);
       showToast('Loan disbursed and activated', 'success');
+      setDisburseTarget(null);
       void loadLoans(meta.page);
     } catch (err) {
       showToast(
         err instanceof ApiError ? err.message : 'Unable to disburse loan.',
         'error',
       );
+    } finally {
+      setDisbursing(false);
     }
   }
 
@@ -296,17 +215,19 @@ export function LoansPage() {
             onClick={() => setApplyOpen(true)}
             className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4" aria-hidden="true" />
             Apply for Loan
           </button>
         }
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-100 pb-3">
-        <div className="flex flex-wrap gap-2">
+        <div role="tablist" aria-label="Loan views" className="flex flex-wrap gap-2">
           {showGroupTab ? (
             <button
               type="button"
+              role="tab"
+              aria-selected={tab === 'group'}
               onClick={() => setTab('group')}
               className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
                 tab === 'group'
@@ -319,6 +240,8 @@ export function LoansPage() {
           ) : null}
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === 'mine'}
             onClick={() => setTab('mine')}
             className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
               tab === 'mine'
@@ -330,18 +253,24 @@ export function LoansPage() {
           </button>
         </div>
 
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-950 outline-none"
-        >
-          <option value="">All Statuses</option>
-          <option value="PENDING">PENDING</option>
-          <option value="APPROVED">APPROVED</option>
-          <option value="ACTIVE">ACTIVE</option>
-          <option value="COMPLETED">COMPLETED</option>
-          <option value="REJECTED">REJECTED</option>
-        </select>
+        <div>
+          <label htmlFor="loan-status-filter" className="sr-only">
+            Filter loans by status
+          </label>
+          <select
+            id="loan-status-filter"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-950 outline-none"
+          >
+            <option value="">All Statuses</option>
+            <option value="PENDING">PENDING</option>
+            <option value="APPROVED">APPROVED</option>
+            <option value="ACTIVE">ACTIVE</option>
+            <option value="COMPLETED">COMPLETED</option>
+            <option value="REJECTED">REJECTED</option>
+          </select>
+        </div>
       </div>
 
       {error ? <ErrorBanner message={error} onRetry={() => loadLoans(1)} /> : null}
@@ -360,13 +289,13 @@ export function LoansPage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-emerald-100 bg-emerald-50/60 text-xs font-semibold uppercase tracking-wider text-emerald-900">
                 <tr>
-                  <th className="px-4 py-3">Applicant</th>
-                  <th className="px-4 py-3">Purpose</th>
-                  <th className="px-4 py-3">Amount</th>
-                  <th className="px-4 py-3">Terms</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Applied</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
+                  <th scope="col" className="px-4 py-3">Applicant</th>
+                  <th scope="col" className="px-4 py-3">Purpose</th>
+                  <th scope="col" className="px-4 py-3">Amount</th>
+                  <th scope="col" className="px-4 py-3">Terms</th>
+                  <th scope="col" className="px-4 py-3">Status</th>
+                  <th scope="col" className="px-4 py-3">Applied</th>
+                  <th scope="col" className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-emerald-100">
@@ -401,7 +330,7 @@ export function LoansPage() {
                             to={`/loans/${loan.id}`}
                             className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-50"
                           >
-                            <Eye className="h-3.5 w-3.5" />
+                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                             Details
                           </Link>
 
@@ -417,7 +346,7 @@ export function LoansPage() {
                                 }}
                                 className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-800"
                               >
-                                <Check className="h-3.5 w-3.5" />
+                                <Check className="h-3.5 w-3.5" aria-hidden="true" />
                                 Approve
                               </button>
                               <button
@@ -428,7 +357,7 @@ export function LoansPage() {
                                 }}
                                 className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100"
                               >
-                                <X className="h-3.5 w-3.5" />
+                                <X className="h-3.5 w-3.5" aria-hidden="true" />
                                 Reject
                               </button>
                             </>
@@ -437,10 +366,10 @@ export function LoansPage() {
                           {canDisburse && loan.status === 'APPROVED' ? (
                             <button
                               type="button"
-                              onClick={() => handleDisburse(loan)}
+                              onClick={() => setDisburseTarget(loan)}
                               className="inline-flex items-center gap-1 rounded-lg bg-teal-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800"
                             >
-                              <Send className="h-3.5 w-3.5" />
+                              <Send className="h-3.5 w-3.5" aria-hidden="true" />
                               Disburse
                             </button>
                           ) : null}
@@ -466,11 +395,16 @@ export function LoansPage() {
         <form onSubmit={handleApply} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="loan-apply-amount"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 Requested Amount ({currency}) *
               </label>
               <input
+                id="loan-apply-amount"
                 type="text"
+                inputMode="decimal"
                 required
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
@@ -479,10 +413,14 @@ export function LoansPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="loan-apply-period"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 Repayment Period (Months) *
               </label>
               <input
+                id="loan-apply-period"
                 type="number"
                 required
                 min={1}
@@ -495,10 +433,14 @@ export function LoansPage() {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <label
+              htmlFor="loan-apply-purpose"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            >
               Loan Purpose *
             </label>
             <textarea
+              id="loan-apply-purpose"
               rows={3}
               required
               value={purpose}
@@ -512,7 +454,7 @@ export function LoansPage() {
             <button
               type="button"
               onClick={() => setApplyOpen(false)}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"
+              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancel
             </button>
@@ -541,11 +483,16 @@ export function LoansPage() {
         <form onSubmit={handleApprove} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="loan-approve-rate"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 Interest Rate (%) *
               </label>
               <input
+                id="loan-approve-rate"
                 type="text"
+                inputMode="decimal"
                 required
                 value={interestRate}
                 onChange={(e) => setInterestRate(e.target.value)}
@@ -553,10 +500,14 @@ export function LoansPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="loan-approve-period"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 Repayment Period (Months) *
               </label>
               <input
+                id="loan-approve-period"
                 type="number"
                 required
                 min={1}
@@ -567,10 +518,14 @@ export function LoansPage() {
             </div>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <label
+              htmlFor="loan-approve-comments"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            >
               Approval Comments
             </label>
             <textarea
+              id="loan-approve-comments"
               rows={2}
               value={comments}
               onChange={(e) => setComments(e.target.value)}
@@ -582,7 +537,7 @@ export function LoansPage() {
             <button
               type="button"
               onClick={() => setApproveTarget(null)}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"
+              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancel
             </button>
@@ -610,15 +565,19 @@ export function LoansPage() {
       >
         <form onSubmit={handleReject} className="space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <label
+              htmlFor="loan-reject-reason"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            >
               Rejection Reason *
             </label>
             <textarea
+              id="loan-reject-reason"
               rows={3}
               required
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
-              placeholder="Insufficient eligibility according to group policy"
+              placeholder="Explain why this application is declined..."
               className="w-full rounded-xl border border-emerald-200 px-3.5 py-2 text-sm outline-none focus:border-emerald-600"
             />
           </div>
@@ -626,7 +585,7 @@ export function LoansPage() {
             <button
               type="button"
               onClick={() => setRejectTarget(null)}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"
+              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancel
             </button>
@@ -640,6 +599,21 @@ export function LoansPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(disburseTarget)}
+        onClose={() => setDisburseTarget(null)}
+        onConfirm={handleConfirmDisburse}
+        title="Confirm Loan Disbursement"
+        message={
+          disburseTarget
+            ? `Disburse ${formatMoney(disburseTarget.amount, currency)} to ${disburseTarget.member.fullName}? This activates the loan and starts its repayment schedule.`
+            : ''
+        }
+        confirmLabel="Disburse Loan"
+        tone="primary"
+        loading={disbursing}
+      />
     </div>
   );
 }

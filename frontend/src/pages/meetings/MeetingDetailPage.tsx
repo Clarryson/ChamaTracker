@@ -12,11 +12,6 @@ import {
 } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import {
-  DEMO_ATTENDANCE,
-  DEMO_MEETINGS,
-  DEMO_MEMBERS,
-} from '@/data/demoData';
 import type {
   AttendanceStatus,
   Meeting,
@@ -27,7 +22,7 @@ import { canManageMeetings } from '@/utils/permissions';
 
 export function MeetingDetailPage() {
   const { meetingId = '' } = useParams<{ meetingId: string }>();
-  const { user, group, isDemoMode } = useAuth();
+  const { user, group } = useAuth();
   const { showToast } = useToast();
   const groupId = user?.groupId || group?.id || '';
   const canManage = canManageMeetings(user?.role);
@@ -50,30 +45,6 @@ export function MeetingDetailPage() {
       setLoading(true);
       setError(null);
       try {
-        if (isDemoMode) {
-          const m =
-            DEMO_MEETINGS.find((item) => item.id === meetingId) ??
-            DEMO_MEETINGS[0];
-          setMeeting(m);
-          setMinutes(m.minutes || '');
-          setAttendance(
-            DEMO_MEMBERS.map((mem) => {
-              const existing = DEMO_ATTENDANCE.find(
-                (a) => a.memberId === mem.id,
-              );
-              return (
-                existing ?? {
-                  meetingId: m.id,
-                  memberId: mem.id,
-                  memberName: mem.user.fullName,
-                  status: 'PRESENT',
-                }
-              );
-            }),
-          );
-          return;
-        }
-
         const [mtg, att] = await Promise.all([
           meetingsApi.getById(meetingId),
           meetingsApi.getAttendance(meetingId).catch(() => []),
@@ -115,7 +86,7 @@ export function MeetingDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [meetingId, groupId, canManage, isDemoMode]);
+  }, [meetingId, groupId, canManage]);
 
   function updateMemberAttendance(memberId: string, status: AttendanceStatus) {
     setAttendance((prev) =>
@@ -127,12 +98,10 @@ export function MeetingDetailPage() {
     if (!meeting) return;
     setSavingAttendance(true);
     try {
-      if (!isDemoMode) {
-        await meetingsApi.recordAttendance(
-          meeting.id,
-          attendance.map((a) => ({ memberId: a.memberId, status: a.status })),
-        );
-      }
+      await meetingsApi.recordAttendance(
+        meeting.id,
+        attendance.map((a) => ({ memberId: a.memberId, status: a.status })),
+      );
       showToast('Attendance roll saved', 'success');
     } catch (err) {
       showToast(
@@ -149,12 +118,8 @@ export function MeetingDetailPage() {
     if (!meeting) return;
     setSavingMinutes(true);
     try {
-      if (!isDemoMode) {
-        const updated = await meetingsApi.recordMinutes(meeting.id, minutes);
-        setMeeting(updated);
-      } else {
-        setMeeting({ ...meeting, minutes });
-      }
+      const updated = await meetingsApi.recordMinutes(meeting.id, minutes);
+      setMeeting(updated);
       showToast('Meeting minutes saved', 'success');
     } catch (err) {
       showToast(
@@ -174,7 +139,7 @@ export function MeetingDetailPage() {
         to="/meetings"
         className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 hover:underline"
       >
-        <ArrowLeft className="h-4 w-4" />
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         Back to Meetings
       </Link>
 
@@ -190,11 +155,11 @@ export function MeetingDetailPage() {
 
           <div className="flex flex-wrap gap-6 rounded-2xl border border-emerald-100 bg-white px-5 py-3.5 text-sm text-slate-600">
             <span className="flex items-center gap-2">
-              <CalendarDays className="h-4 w-4 text-emerald-600" />
+              <CalendarDays className="h-4 w-4 text-emerald-600" aria-hidden="true" />
               {formatDateTime(meeting.meetingDate)}
             </span>
             <span className="flex items-center gap-2">
-              <MapPin className="h-4 w-4 text-emerald-600" />
+              <MapPin className="h-4 w-4 text-emerald-600" aria-hidden="true" />
               {meeting.location || 'Location TBA'}
             </span>
           </div>
@@ -204,7 +169,7 @@ export function MeetingDetailPage() {
             <Card className="p-5">
               <div className="mb-4 flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Users className="h-5 w-5 text-emerald-700" />
+                  <Users className="h-5 w-5 text-emerald-700" aria-hidden="true" />
                   <h2 className="text-base font-bold text-emerald-950">
                     Attendance Roll
                   </h2>
@@ -216,7 +181,7 @@ export function MeetingDetailPage() {
                     onClick={handleSaveAttendance}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
                   >
-                    <Save className="h-3.5 w-3.5" />
+                    <Save className="h-3.5 w-3.5" aria-hidden="true" />
                     {savingAttendance ? 'Saving...' : 'Save Roll'}
                   </button>
                 ) : null}
@@ -238,13 +203,18 @@ export function MeetingDetailPage() {
                         {item.memberName}
                       </span>
                       {canManage ? (
-                        <div className="flex gap-1">
+                        <div
+                          role="group"
+                          aria-label={`Attendance for ${item.memberName}`}
+                          className="flex gap-1"
+                        >
                           {(
                             ['PRESENT', 'ABSENT', 'EXCUSED'] as AttendanceStatus[]
                           ).map((st) => (
                             <button
                               key={st}
                               type="button"
+                              aria-pressed={item.status === st}
                               onClick={() =>
                                 updateMemberAttendance(item.memberId, st)
                               }
@@ -283,7 +253,7 @@ export function MeetingDetailPage() {
             {/* Minutes */}
             <Card className="p-5">
               <div className="mb-4 flex items-center gap-2">
-                <FileText className="h-5 w-5 text-emerald-700" />
+                <FileText className="h-5 w-5 text-emerald-700" aria-hidden="true" />
                 <h2 className="text-base font-bold text-emerald-950">
                   Meeting Minutes
                 </h2>
@@ -291,7 +261,11 @@ export function MeetingDetailPage() {
 
               {canManage ? (
                 <form onSubmit={handleSaveMinutes} className="space-y-3">
+                  <label htmlFor="meeting-minutes" className="sr-only">
+                    Meeting minutes
+                  </label>
                   <textarea
+                    id="meeting-minutes"
                     rows={10}
                     value={minutes}
                     onChange={(e) => setMinutes(e.target.value)}
@@ -303,7 +277,7 @@ export function MeetingDetailPage() {
                     disabled={savingMinutes}
                     className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
                   >
-                    <Save className="h-4 w-4" />
+                    <Save className="h-4 w-4" aria-hidden="true" />
                     {savingMinutes ? 'Saving...' : 'Save Minutes'}
                   </button>
                 </form>

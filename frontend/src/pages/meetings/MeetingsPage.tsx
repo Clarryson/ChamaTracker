@@ -10,6 +10,7 @@ import {
 import { ApiError, meetingsApi } from '@/api';
 import {
   Card,
+  ConfirmDialog,
   EmptyState,
   ErrorBanner,
   LoadingState,
@@ -20,13 +21,12 @@ import {
 } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { DEMO_MEETINGS } from '@/data/demoData';
 import type { Meeting, PaginationMeta } from '@/types/api.types';
 import { formatDateTime } from '@/utils/date';
 import { canManageMeetings } from '@/utils/permissions';
 
 export function MeetingsPage() {
-  const { user, group, isDemoMode } = useAuth();
+  const { user, group } = useAuth();
   const { showToast } = useToast();
   const groupId = user?.groupId || group?.id || '';
   const canManage = canManageMeetings(user?.role);
@@ -49,21 +49,14 @@ export function MeetingsPage() {
   const [location, setLocation] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const [cancelTarget, setCancelTarget] = useState<Meeting | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+
   async function loadMeetings(page = 1) {
     if (!groupId) return;
     setLoading(true);
     setError(null);
     try {
-      if (isDemoMode) {
-        setMeetings(DEMO_MEETINGS);
-        setMeta({
-          page: 1,
-          limit: 10,
-          total: DEMO_MEETINGS.length,
-          totalPages: 1,
-        });
-        return;
-      }
       const res = await meetingsApi.listGroup(groupId, { page, limit: 10 });
       setMeetings(res.data);
       setMeta(res.meta);
@@ -79,7 +72,7 @@ export function MeetingsPage() {
   useEffect(() => {
     void loadMeetings(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groupId, isDemoMode]);
+  }, [groupId]);
 
   function openCreate() {
     setEditing(null);
@@ -109,25 +102,6 @@ export function MeetingsPage() {
         meetingDate: new Date(meetingDate).toISOString(),
         location: location.trim() || undefined,
       };
-      if (isDemoMode) {
-        if (editing) {
-          setMeetings((prev) =>
-            prev.map((m) => (m.id === editing.id ? { ...m, ...payload } : m)),
-          );
-          showToast('Meeting updated (Demo Preview)', 'success');
-        } else {
-          const created: Meeting = {
-            id: `mtg-${Date.now()}`,
-            ...payload,
-            status: 'SCHEDULED',
-          };
-          setMeetings((prev) => [created, ...prev]);
-          showToast('Meeting scheduled (Demo Preview)', 'success');
-        }
-        setModalOpen(false);
-        return;
-      }
-
       if (editing) {
         await meetingsApi.update(editing.id, payload);
         showToast('Meeting details updated', 'success');
@@ -147,26 +121,21 @@ export function MeetingsPage() {
     }
   }
 
-  async function handleCancel(m: Meeting) {
-    if (!window.confirm(`Cancel meeting "${m.title}"?`)) return;
+  async function handleConfirmCancel() {
+    if (!cancelTarget) return;
+    setCancelling(true);
     try {
-      if (isDemoMode) {
-        setMeetings((prev) =>
-          prev.map((item) =>
-            item.id === m.id ? { ...item, status: 'CANCELLED' } : item,
-          ),
-        );
-        showToast('Meeting cancelled (Demo Preview)', 'info');
-        return;
-      }
-      await meetingsApi.cancel(m.id);
+      await meetingsApi.cancel(cancelTarget.id);
       showToast('Meeting cancelled', 'info');
+      setCancelTarget(null);
       void loadMeetings(meta.page);
     } catch (err) {
       showToast(
         err instanceof ApiError ? err.message : 'Unable to cancel meeting.',
         'error',
       );
+    } finally {
+      setCancelling(false);
     }
   }
 
@@ -182,7 +151,7 @@ export function MeetingsPage() {
               onClick={openCreate}
               className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4" aria-hidden="true" />
               Schedule Meeting
             </button>
           ) : null
@@ -232,11 +201,11 @@ export function MeetingsPage() {
                   ) : null}
                   <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-500">
                     <span className="flex items-center gap-1.5">
-                      <CalendarDays className="h-3.5 w-3.5 text-emerald-600" />
+                      <CalendarDays className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
                       {formatDateTime(m.meetingDate)}
                     </span>
                     <span className="flex items-center gap-1.5">
-                      <MapPin className="h-3.5 w-3.5 text-emerald-600" />
+                      <MapPin className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
                       {m.location || 'Venue TBA'}
                     </span>
                   </div>
@@ -255,15 +224,15 @@ export function MeetingsPage() {
                         type="button"
                         onClick={() => openEdit(m)}
                         className="rounded-xl border border-emerald-200 p-2 text-emerald-800 hover:bg-emerald-50"
-                        aria-label="Edit meeting"
+                        aria-label={`Edit ${m.title}`}
                       >
                         <Edit3 className="h-4 w-4" />
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleCancel(m)}
+                        onClick={() => setCancelTarget(m)}
                         className="rounded-xl border border-red-200 p-2 text-red-600 hover:bg-red-50"
-                        aria-label="Cancel meeting"
+                        aria-label={`Cancel ${m.title}`}
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -286,10 +255,14 @@ export function MeetingsPage() {
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <label
+              htmlFor="meeting-title"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            >
               Meeting Title *
             </label>
             <input
+              id="meeting-title"
               type="text"
               required
               value={title}
@@ -299,10 +272,14 @@ export function MeetingsPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <label
+              htmlFor="meeting-desc"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            >
               Agenda / Description
             </label>
             <textarea
+              id="meeting-desc"
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
@@ -311,10 +288,14 @@ export function MeetingsPage() {
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="meeting-datetime"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 Date &amp; Time *
               </label>
               <input
+                id="meeting-datetime"
                 type="datetime-local"
                 required
                 value={meetingDate}
@@ -323,10 +304,14 @@ export function MeetingsPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="meeting-location"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 Location
               </label>
               <input
+                id="meeting-location"
                 type="text"
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
@@ -339,7 +324,7 @@ export function MeetingsPage() {
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"
+              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancel
             </button>
@@ -353,6 +338,20 @@ export function MeetingsPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(cancelTarget)}
+        onClose={() => setCancelTarget(null)}
+        onConfirm={handleConfirmCancel}
+        title="Cancel Meeting"
+        message={
+          cancelTarget
+            ? `Cancel "${cancelTarget.title}"? Members will see the meeting marked as cancelled.`
+            : ''
+        }
+        confirmLabel="Cancel Meeting"
+        loading={cancelling}
+      />
     </div>
   );
 }

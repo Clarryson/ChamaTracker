@@ -3,6 +3,7 @@ import { Edit3, Megaphone, Pin, Plus, Trash2 } from 'lucide-react';
 import { ApiError, announcementsApi } from '@/api';
 import {
   Card,
+  ConfirmDialog,
   EmptyState,
   ErrorBanner,
   LoadingState,
@@ -13,13 +14,12 @@ import {
 } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { DEMO_ANNOUNCEMENTS } from '@/data/demoData';
 import type { Announcement, PaginationMeta } from '@/types/api.types';
 import { formatDateTime } from '@/utils/date';
 import { canManageAnnouncements, ROLE_LABELS } from '@/utils/permissions';
 
 export function AnnouncementsPage() {
-  const { user, group, isDemoMode } = useAuth();
+  const { user, group } = useAuth();
   const { showToast } = useToast();
   const groupId = user?.groupId || group?.id || '';
   const canManage = canManageAnnouncements(user?.role);
@@ -41,21 +41,14 @@ export function AnnouncementsPage() {
   const [pinned, setPinned] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
+  const [deleteTarget, setDeleteTarget] = useState<Announcement | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
   async function loadAnnouncements(page = 1) {
     if (!groupId) return;
     setLoading(true);
     setError(null);
     try {
-      if (isDemoMode) {
-        setItems(DEMO_ANNOUNCEMENTS);
-        setMeta({
-          page: 1,
-          limit: 10,
-          total: DEMO_ANNOUNCEMENTS.length,
-          totalPages: 1,
-        });
-        return;
-      }
       const res = await announcementsApi.listGroup(groupId, {
         page,
         limit: 10,
@@ -76,7 +69,7 @@ export function AnnouncementsPage() {
   useEffect(() => {
     void loadAnnouncements(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groupId, isDemoMode]);
+  }, [groupId]);
 
   function openCreate() {
     setEditing(null);
@@ -103,30 +96,6 @@ export function AnnouncementsPage() {
         content: content.trim(),
         pinned,
       };
-      if (isDemoMode) {
-        if (editing) {
-          setItems((prev) =>
-            prev.map((a) => (a.id === editing.id ? { ...a, ...payload } : a)),
-          );
-          showToast('Announcement updated (Demo Preview)', 'success');
-        } else {
-          const created: Announcement = {
-            id: `ann-${Date.now()}`,
-            ...payload,
-            createdBy: {
-              id: user?.id || 'demo',
-              fullName: user?.fullName || 'Official',
-              role: user?.role || 'SECRETARY',
-            },
-            createdAt: new Date().toISOString(),
-          };
-          setItems((prev) => [created, ...prev]);
-          showToast('Announcement published (Demo Preview)', 'success');
-        }
-        setModalOpen(false);
-        return;
-      }
-
       if (editing) {
         await announcementsApi.update(editing.id, payload);
         showToast('Announcement updated', 'success');
@@ -148,16 +117,13 @@ export function AnnouncementsPage() {
     }
   }
 
-  async function handleDelete(a: Announcement) {
-    if (!window.confirm(`Delete announcement "${a.title}"?`)) return;
+  async function handleConfirmDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      if (isDemoMode) {
-        setItems((prev) => prev.filter((item) => item.id !== a.id));
-        showToast('Announcement deleted (Demo Preview)', 'info');
-        return;
-      }
-      await announcementsApi.delete(a.id);
+      await announcementsApi.delete(deleteTarget.id);
       showToast('Announcement deleted', 'info');
+      setDeleteTarget(null);
       void loadAnnouncements(meta.page);
     } catch (err) {
       showToast(
@@ -166,6 +132,8 @@ export function AnnouncementsPage() {
           : 'Unable to delete announcement.',
         'error',
       );
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -181,7 +149,7 @@ export function AnnouncementsPage() {
               onClick={openCreate}
               className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4" aria-hidden="true" />
               Post Announcement
             </button>
           ) : null
@@ -209,7 +177,7 @@ export function AnnouncementsPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     {a.pinned ? (
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
-                        <Pin className="h-3 w-3" /> Pinned
+                        <Pin className="h-3 w-3" aria-hidden="true" /> Pinned
                       </span>
                     ) : null}
                     <h2 className="text-lg font-bold text-emerald-950">
@@ -237,15 +205,15 @@ export function AnnouncementsPage() {
                       type="button"
                       onClick={() => openEdit(a)}
                       className="rounded-xl border border-emerald-200 p-2 text-emerald-800 hover:bg-emerald-50"
-                      aria-label="Edit announcement"
+                      aria-label={`Edit ${a.title}`}
                     >
                       <Edit3 className="h-4 w-4" />
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleDelete(a)}
+                      onClick={() => setDeleteTarget(a)}
                       className="rounded-xl border border-red-200 p-2 text-red-600 hover:bg-red-50"
-                      aria-label="Delete announcement"
+                      aria-label={`Delete ${a.title}`}
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -270,10 +238,14 @@ export function AnnouncementsPage() {
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <label
+              htmlFor="announcement-title"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            >
               Headline *
             </label>
             <input
+              id="announcement-title"
               type="text"
               required
               value={title}
@@ -283,10 +255,14 @@ export function AnnouncementsPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <label
+              htmlFor="announcement-content"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            >
               Message Content *
             </label>
             <textarea
+              id="announcement-content"
               rows={5}
               required
               value={content}
@@ -295,8 +271,12 @@ export function AnnouncementsPage() {
               className="w-full rounded-xl border border-emerald-200 px-3.5 py-2 text-sm outline-none focus:border-emerald-600"
             />
           </div>
-          <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+          <label
+            htmlFor="announcement-pinned"
+            className="flex items-center gap-2 text-xs font-medium text-slate-700"
+          >
             <input
+              id="announcement-pinned"
               type="checkbox"
               checked={pinned}
               onChange={(e) => setPinned(e.target.checked)}
@@ -308,7 +288,7 @@ export function AnnouncementsPage() {
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"
+              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancel
             </button>
@@ -326,6 +306,20 @@ export function AnnouncementsPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        title="Delete Announcement"
+        message={
+          deleteTarget
+            ? `Delete "${deleteTarget.title}"? This removes the announcement for all group members.`
+            : ''
+        }
+        confirmLabel="Delete"
+        loading={deleting}
+      />
     </div>
   );
 }

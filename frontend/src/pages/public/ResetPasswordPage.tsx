@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, KeyRound, Leaf, Lock } from 'lucide-react';
+import { CheckCircle2, KeyRound, Leaf } from 'lucide-react';
 import { ApiError, authApi } from '@/api';
-import { ErrorBanner } from '@/components/ui';
+import { ErrorBanner, PasswordInput } from '@/components/ui';
 import { useToast } from '@/context/ToastContext';
 
 export function ResetPasswordPage() {
@@ -45,7 +45,7 @@ export function ResetPasswordPage() {
       <div className="mx-auto w-full max-w-md">
         <Link to="/" className="mb-8 flex items-center justify-center gap-2.5">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-700 text-white">
-            <Leaf className="h-5 w-5" />
+            <Leaf className="h-5 w-5" aria-hidden="true" />
           </div>
           <span className="text-2xl font-extrabold tracking-tight text-emerald-950">
             Chama Tracker
@@ -56,7 +56,7 @@ export function ResetPasswordPage() {
           {done ? (
             <div className="py-4 text-center">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
-                <CheckCircle2 className="h-6 w-6" />
+                <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
               </div>
               <h1 className="mt-4 text-xl font-bold text-emerald-950">
                 Password Reset Complete
@@ -96,7 +96,10 @@ export function ResetPasswordPage() {
                     Reset Token
                   </label>
                   <div className="relative">
-                    <KeyRound className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+                    <KeyRound
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400"
+                    />
                     <input
                       id="token"
                       type="text"
@@ -116,19 +119,15 @@ export function ResetPasswordPage() {
                   >
                     New Password
                   </label>
-                  <div className="relative">
-                    <Lock className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
-                    <input
-                      id="newPassword"
-                      type="password"
-                      required
-                      minLength={8}
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="Minimum 8 characters"
-                      className="w-full rounded-xl border border-emerald-200 bg-white py-2.5 pl-10 pr-3.5 text-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
-                    />
-                  </div>
+                  <PasswordInput
+                    id="newPassword"
+                    value={newPassword}
+                    onChange={setNewPassword}
+                    placeholder="Minimum 8 characters"
+                    minLength={8}
+                    autoComplete="new-password"
+                    withLeadingIcon
+                  />
                 </div>
 
                 <div>
@@ -138,18 +137,14 @@ export function ResetPasswordPage() {
                   >
                     Confirm New Password
                   </label>
-                  <div className="relative">
-                    <Lock className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
-                    <input
-                      id="confirmPassword"
-                      type="password"
-                      required
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Re-enter new password"
-                      className="w-full rounded-xl border border-emerald-200 bg-white py-2.5 pl-10 pr-3.5 text-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
-                    />
-                  </div>
+                  <PasswordInput
+                    id="confirmPassword"
+                    value={confirmPassword}
+                    onChange={setConfirmPassword}
+                    placeholder="Re-enter new password"
+                    autoComplete="new-password"
+                    withLeadingIcon
+                  />
                 </div>
 
                 <button

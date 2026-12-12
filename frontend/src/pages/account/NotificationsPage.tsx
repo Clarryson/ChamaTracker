@@ -11,12 +11,11 @@ import {
 } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { DEMO_NOTIFICATIONS } from '@/data/demoData';
 import type { AppNotification } from '@/types/api.types';
 import { formatDateTime } from '@/utils/date';
 
 export function NotificationsPage() {
-  const { isDemoMode, setUnreadNotifications } = useAuth();
+  const { setUnreadNotifications } = useAuth();
   const { showToast } = useToast();
 
   const [items, setItems] = useState<AppNotification[]>([]);
@@ -28,14 +27,6 @@ export function NotificationsPage() {
     setLoading(true);
     setError(null);
     try {
-      if (isDemoMode) {
-        const list = filterUnread
-          ? DEMO_NOTIFICATIONS.filter((n) => !n.isRead)
-          : DEMO_NOTIFICATIONS;
-        setItems(list);
-        setUnreadNotifications(DEMO_NOTIFICATIONS.filter((n) => !n.isRead).length);
-        return;
-      }
       const res = await notificationsApi.list({
         page: 1,
         limit: 30,
@@ -57,18 +48,10 @@ export function NotificationsPage() {
   useEffect(() => {
     void loadNotifications();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isDemoMode, filterUnread]);
+  }, [filterUnread]);
 
   async function handleMarkRead(id: string) {
     try {
-      if (isDemoMode) {
-        setItems((prev) => {
-          const next = prev.map((n) => (n.id === id ? { ...n, isRead: true } : n));
-          setUnreadNotifications(next.filter((n) => !n.isRead).length);
-          return next;
-        });
-        return;
-      }
       await notificationsApi.markAsRead(id);
       setItems((prev) => {
         const next = prev.map((n) => (n.id === id ? { ...n, isRead: true } : n));
@@ -85,9 +68,7 @@ export function NotificationsPage() {
 
   async function handleMarkAllRead() {
     try {
-      if (!isDemoMode) {
-        await notificationsApi.markAllAsRead();
-      }
+      await notificationsApi.markAllAsRead();
       setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
       setUnreadNotifications(0);
       showToast('All notifications marked as read', 'success');
@@ -101,9 +82,7 @@ export function NotificationsPage() {
 
   async function handleDelete(id: string) {
     try {
-      if (!isDemoMode) {
-        await notificationsApi.delete(id);
-      }
+      await notificationsApi.delete(id);
       setItems((prev) => {
         const next = prev.filter((n) => n.id !== id);
         setUnreadNotifications(next.filter((n) => !n.isRead).length);
@@ -122,11 +101,12 @@ export function NotificationsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Notifications"
-        subtitle="Real-time alerts for contributions, loan decisions, meetings, and group notices"
+        subtitle="Alerts for contributions, loan decisions, meetings, and group notices"
         actions={
           <div className="flex items-center gap-2">
             <button
               type="button"
+              aria-pressed={filterUnread}
               onClick={() => setFilterUnread((v) => !v)}
               className={`rounded-xl border px-3.5 py-2 text-xs font-semibold ${
                 filterUnread
@@ -141,7 +121,7 @@ export function NotificationsPage() {
               onClick={handleMarkAllRead}
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
             >
-              <CheckCheck className="h-4 w-4" />
+              <CheckCheck className="h-4 w-4" aria-hidden="true" />
               Mark All Read
             </button>
           </div>
@@ -170,7 +150,10 @@ export function NotificationsPage() {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   {!n.isRead ? (
-                    <span className="h-2 w-2 rounded-full bg-emerald-600" />
+                    <span
+                      aria-label="Unread"
+                      className="h-2 w-2 rounded-full bg-emerald-600"
+                    />
                   ) : null}
                   <p className="text-sm font-bold text-emerald-950">{n.title}</p>
                   <StatusBadge label={n.type} tone="teal" />
@@ -187,15 +170,15 @@ export function NotificationsPage() {
                     onClick={() => handleMarkRead(n.id)}
                     className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50"
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    Read
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Mark Read
                   </button>
                 ) : null}
                 <button
                   type="button"
                   onClick={() => handleDelete(n.id)}
                   className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600"
-                  aria-label="Delete notification"
+                  aria-label={`Delete notification: ${n.title}`}
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
