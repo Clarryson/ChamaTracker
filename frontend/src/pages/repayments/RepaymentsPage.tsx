@@ -13,7 +13,6 @@ import {
 } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { DEMO_LOANS, DEMO_REPAYMENTS } from '@/data/demoData';
 import type { Loan, LoanRepayment, PaymentMethod } from '@/types/api.types';
 import { formatDate, toInputDate } from '@/utils/date';
 import {
@@ -24,7 +23,7 @@ import {
 import { canRecordRepayments, isFinancialOfficial } from '@/utils/permissions';
 
 export function RepaymentsPage() {
-  const { user, group, isDemoMode } = useAuth();
+  const { user, group } = useAuth();
   const { showToast } = useToast();
   const groupId = user?.groupId || group?.id || '';
   const currency = group?.currency || 'KES';
@@ -49,17 +48,6 @@ export function RepaymentsPage() {
     setLoading(true);
     setError(null);
     try {
-      if (isDemoMode) {
-        const active = DEMO_LOANS.filter((l) => l.status === 'ACTIVE');
-        setActiveLoans(active);
-        setRepayments(
-          canViewAll
-            ? DEMO_REPAYMENTS
-            : DEMO_REPAYMENTS.filter((r) => r.memberName === user?.fullName),
-        );
-        return;
-      }
-
       if (canViewAll) {
         const [repReport, loanRes] = await Promise.all([
           reportsApi.getRepaymentsReport(groupId),
@@ -89,7 +77,7 @@ export function RepaymentsPage() {
   useEffect(() => {
     void loadData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groupId, isDemoMode, canViewAll]);
+  }, [groupId, canViewAll]);
 
   async function handleRecord(e: FormEvent) {
     e.preventDefault();
@@ -106,26 +94,6 @@ export function RepaymentsPage() {
         paymentMethod,
         reference: reference.trim() || undefined,
       };
-      if (isDemoMode) {
-        const target = activeLoans.find((l) => l.id === selectedLoanId);
-        const created: LoanRepayment = {
-          id: `rep-${Date.now()}`,
-          loanId: selectedLoanId,
-          memberName: target?.member.fullName || 'Member',
-          amount: payload.amount,
-          paymentDate: payload.paymentDate,
-          paymentMethod: payload.paymentMethod,
-          reference: payload.reference || null,
-          status: 'RECORDED',
-        };
-        setRepayments((prev) => [created, ...prev]);
-        showToast('Repayment recorded (Demo Preview)', 'success');
-        setModalOpen(false);
-        setAmount('');
-        setReference('');
-        return;
-      }
-
       await repaymentsApi.record(selectedLoanId, payload);
       showToast('Repayment recorded and balance updated', 'success');
       setModalOpen(false);
@@ -158,7 +126,7 @@ export function RepaymentsPage() {
               }}
               className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4" aria-hidden="true" />
               Record Repayment
             </button>
           ) : null
@@ -181,12 +149,12 @@ export function RepaymentsPage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-emerald-100 bg-emerald-50/60 text-xs font-semibold uppercase tracking-wider text-emerald-900">
                 <tr>
-                  <th className="px-4 py-3">Member / Loan</th>
-                  <th className="px-4 py-3">Payment Date</th>
-                  <th className="px-4 py-3">Amount</th>
-                  <th className="px-4 py-3">Method &amp; Ref</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Loan</th>
+                  <th scope="col" className="px-4 py-3">Member / Loan</th>
+                  <th scope="col" className="px-4 py-3">Payment Date</th>
+                  <th scope="col" className="px-4 py-3">Amount</th>
+                  <th scope="col" className="px-4 py-3">Method &amp; Ref</th>
+                  <th scope="col" className="px-4 py-3">Status</th>
+                  <th scope="col" className="px-4 py-3 text-right">Loan</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-emerald-100">
@@ -232,10 +200,14 @@ export function RepaymentsPage() {
       >
         <form onSubmit={handleRecord} className="space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <label
+              htmlFor="repay-loan-select"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            >
               Active Loan *
             </label>
             <select
+              id="repay-loan-select"
               required
               value={selectedLoanId}
               onChange={(e) => setSelectedLoanId(e.target.value)}
@@ -251,11 +223,16 @@ export function RepaymentsPage() {
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="repay-amount"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 Amount ({currency}) *
               </label>
               <input
+                id="repay-amount"
                 type="text"
+                inputMode="decimal"
                 required
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
@@ -264,10 +241,14 @@ export function RepaymentsPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="repay-date"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 Payment Date *
               </label>
               <input
+                id="repay-date"
                 type="date"
                 required
                 value={paymentDate}
@@ -278,10 +259,14 @@ export function RepaymentsPage() {
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="repay-method"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 Method
               </label>
               <select
+                id="repay-method"
                 value={paymentMethod}
                 onChange={(e) =>
                   setPaymentMethod(e.target.value as PaymentMethod)
@@ -294,10 +279,14 @@ export function RepaymentsPage() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="repay-ref"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 Reference
               </label>
               <input
+                id="repay-ref"
                 type="text"
                 value={reference}
                 onChange={(e) => setReference(e.target.value)}
@@ -310,7 +299,7 @@ export function RepaymentsPage() {
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"
+              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancel
             </button>

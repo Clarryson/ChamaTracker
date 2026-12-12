@@ -6,10 +6,12 @@ import {
   Trash2,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import { ApiError, membersApi } from '@/api';
 import {
   Card,
+  ConfirmDialog,
   EmptyState,
   ErrorBanner,
   LoadingState,
@@ -20,7 +22,6 @@ import {
 } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { DEMO_MEMBERS } from '@/data/demoData';
 import type {
   GroupMember,
   GroupRole,
@@ -31,7 +32,7 @@ import { formatDate } from '@/utils/date';
 import { canManageMembers, ROLE_LABELS } from '@/utils/permissions';
 
 export function MembersPage() {
-  const { user, group, isDemoMode } = useAuth();
+  const { user, group } = useAuth();
   const { showToast } = useToast();
   const groupId = user?.groupId || group?.id || '';
   const isChairperson = canManageMembers(user?.role);
@@ -58,31 +59,20 @@ export function MembersPage() {
   const [roleTarget, setRoleTarget] = useState<GroupMember | null>(null);
   const [nextRole, setNextRole] = useState<GroupRole>('MEMBER');
 
-  async function loadMembers(page = 1) {
+  // Remove confirmation dialog
+  const [removeTarget, setRemoveTarget] = useState<GroupMember | null>(null);
+  const [removing, setRemoving] = useState(false);
+
+  async function loadMembers(page = 1, searchOverride?: string) {
     if (!groupId) return;
     setLoading(true);
     setError(null);
+    const query = (searchOverride ?? search).trim();
     try {
-      if (isDemoMode) {
-        const filtered = DEMO_MEMBERS.filter(
-          (m) =>
-            !search.trim() ||
-            m.user.fullName.toLowerCase().includes(search.toLowerCase()) ||
-            m.user.email.toLowerCase().includes(search.toLowerCase()),
-        );
-        setMembers(filtered);
-        setMeta({
-          page: 1,
-          limit: 10,
-          total: filtered.length,
-          totalPages: 1,
-        });
-        return;
-      }
       const res = await membersApi.list(groupId, {
         page,
         limit: 10,
-        search: search.trim() || undefined,
+        search: query || undefined,
       });
       setMembers(res.data);
       setMeta(res.meta);
@@ -98,19 +88,12 @@ export function MembersPage() {
   useEffect(() => {
     void loadMembers(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groupId, isDemoMode]);
+  }, [groupId]);
 
   async function handleInvite(e: FormEvent) {
     e.preventDefault();
     setSubmitting(true);
     try {
-      if (isDemoMode) {
-        showToast(`Invitation sent to ${inviteEmail} (Demo Preview)`, 'success');
-        setInviteOpen(false);
-        setInviteEmail('');
-        setInviteFullName('');
-        return;
-      }
       await membersApi.invite(groupId, {
         email: inviteEmail.trim().toLowerCase(),
         fullName: inviteFullName.trim() || undefined,
@@ -136,19 +119,6 @@ export function MembersPage() {
     if (!roleTarget) return;
     setSubmitting(true);
     try {
-      if (isDemoMode) {
-        setMembers((prev) =>
-          prev.map((m) =>
-            m.id === roleTarget.id ? { ...m, role: nextRole } : m,
-          ),
-        );
-        showToast(
-          `Updated ${roleTarget.user.fullName} to ${ROLE_LABELS[nextRole]} (Demo)`,
-          'success',
-        );
-        setRoleTarget(null);
-        return;
-      }
       await membersApi.assignRole(groupId, roleTarget.id, nextRole);
       showToast('Member role updated', 'success');
       setRoleTarget(null);
@@ -167,18 +137,6 @@ export function MembersPage() {
     const targetStatus: MembershipStatus =
       member.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
     try {
-      if (isDemoMode) {
-        setMembers((prev) =>
-          prev.map((m) =>
-            m.id === member.id ? { ...m, status: targetStatus } : m,
-          ),
-        );
-        showToast(
-          `${member.user.fullName} marked ${targetStatus} (Demo)`,
-          'info',
-        );
-        return;
-      }
       await membersApi.updateStatus(groupId, member.id, targetStatus);
       showToast(`Membership status updated to ${targetStatus}`, 'success');
       void loadMembers(meta.page);
@@ -190,28 +148,21 @@ export function MembersPage() {
     }
   }
 
-  async function handleRemove(member: GroupMember) {
-    if (
-      !window.confirm(
-        `Remove ${member.user.fullName} from this chama? This action updates membership records.`,
-      )
-    ) {
-      return;
-    }
+  async function handleConfirmRemove() {
+    if (!removeTarget) return;
+    setRemoving(true);
     try {
-      if (isDemoMode) {
-        setMembers((prev) => prev.filter((m) => m.id !== member.id));
-        showToast(`${member.user.fullName} removed (Demo)`, 'info');
-        return;
-      }
-      await membersApi.remove(groupId, member.id);
-      showToast('Member removed from group', 'success');
+      await membersApi.remove(groupId, removeTarget.id);
+      showToast(`${removeTarget.user.fullName} removed from group`, 'success');
+      setRemoveTarget(null);
       void loadMembers(meta.page);
     } catch (err) {
       showToast(
         err instanceof ApiError ? err.message : 'Unable to remove member',
         'error',
       );
+    } finally {
+      setRemoving(false);
     }
   }
 
@@ -227,7 +178,7 @@ export function MembersPage() {
               onClick={() => setInviteOpen(true)}
               className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
             >
-              <UserPlus className="h-4 w-4" />
+              <UserPlus className="h-4 w-4" aria-hidden="true" />
               Invite Member
             </button>
           ) : null
@@ -243,14 +194,34 @@ export function MembersPage() {
           className="flex flex-col gap-3 sm:flex-row"
         >
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
+            <label htmlFor="member-search" className="sr-only">
+              Search members by name or email
+            </label>
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-slate-400"
+            />
             <input
+              id="member-search"
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search members by name or email..."
-              className="w-full rounded-xl border border-emerald-200 py-2 pl-10 pr-3.5 text-sm outline-none focus:border-emerald-600"
+              className="w-full rounded-xl border border-emerald-200 py-2 pl-10 pr-9 text-sm outline-none focus:border-emerald-600"
             />
+            {search ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('');
+                  void loadMembers(1, '');
+                }}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-2 rounded-md p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            ) : null}
           </div>
           <button
             type="submit"
@@ -268,7 +239,11 @@ export function MembersPage() {
       ) : members.length === 0 ? (
         <EmptyState
           title="No members found"
-          description="Invite members to join your chama and build your directory."
+          description={
+            search.trim()
+              ? 'No members matched your search. Try another name or clear the filter.'
+              : 'Invite members to join your chama and build your directory.'
+          }
           icon={<Users className="h-6 w-6" />}
         />
       ) : (
@@ -277,13 +252,13 @@ export function MembersPage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-emerald-100 bg-emerald-50/60 text-xs font-semibold uppercase tracking-wider text-emerald-900">
                 <tr>
-                  <th className="px-4 py-3">Member</th>
-                  <th className="px-4 py-3">Phone</th>
-                  <th className="px-4 py-3">Role</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Joined</th>
+                  <th scope="col" className="px-4 py-3">Member</th>
+                  <th scope="col" className="px-4 py-3">Phone</th>
+                  <th scope="col" className="px-4 py-3">Role</th>
+                  <th scope="col" className="px-4 py-3">Status</th>
+                  <th scope="col" className="px-4 py-3">Joined</th>
                   {isChairperson ? (
-                    <th className="px-4 py-3 text-right">Actions</th>
+                    <th scope="col" className="px-4 py-3 text-right">Actions</th>
                   ) : null}
                 </tr>
               </thead>
@@ -334,7 +309,7 @@ export function MembersPage() {
                             }}
                             className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-50"
                           >
-                            <Shield className="h-3.5 w-3.5" />
+                            <Shield className="h-3.5 w-3.5" aria-hidden="true" />
                             Role
                           </button>
                           <button
@@ -347,9 +322,9 @@ export function MembersPage() {
                           {m.user.id !== user?.id ? (
                             <button
                               type="button"
-                              onClick={() => handleRemove(m)}
+                              onClick={() => setRemoveTarget(m)}
                               className="rounded-lg border border-red-200 p-1.5 text-red-600 hover:bg-red-50"
-                              aria-label="Remove member"
+                              aria-label={`Remove ${m.user.fullName}`}
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -375,10 +350,14 @@ export function MembersPage() {
       >
         <form onSubmit={handleInvite} className="space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <label
+              htmlFor="invite-email"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            >
               Email Address *
             </label>
             <input
+              id="invite-email"
               type="email"
               required
               value={inviteEmail}
@@ -388,10 +367,14 @@ export function MembersPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <label
+              htmlFor="invite-name"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            >
               Full Name (Optional)
             </label>
             <input
+              id="invite-name"
               type="text"
               value={inviteFullName}
               onChange={(e) => setInviteFullName(e.target.value)}
@@ -400,10 +383,14 @@ export function MembersPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <label
+              htmlFor="invite-role"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            >
               Initial Role
             </label>
             <select
+              id="invite-role"
               value={inviteRole}
               onChange={(e) => setInviteRole(e.target.value as GroupRole)}
               className="w-full rounded-xl border border-emerald-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-emerald-600"
@@ -418,7 +405,7 @@ export function MembersPage() {
             <button
               type="button"
               onClick={() => setInviteOpen(false)}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"
+              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancel
             </button>
@@ -442,10 +429,14 @@ export function MembersPage() {
       >
         <form onSubmit={handleAssignRole} className="space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <label
+              htmlFor="assign-role-select"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            >
               Select Role
             </label>
             <select
+              id="assign-role-select"
               value={nextRole}
               onChange={(e) => setNextRole(e.target.value as GroupRole)}
               className="w-full rounded-xl border border-emerald-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-emerald-600"
@@ -460,7 +451,7 @@ export function MembersPage() {
             <button
               type="button"
               onClick={() => setRoleTarget(null)}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"
+              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancel
             </button>
@@ -474,6 +465,20 @@ export function MembersPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(removeTarget)}
+        onClose={() => setRemoveTarget(null)}
+        onConfirm={handleConfirmRemove}
+        title="Remove Member"
+        message={
+          removeTarget
+            ? `Remove ${removeTarget.user.fullName} from this chama? Their membership status will be updated and they will lose access to group records.`
+            : ''
+        }
+        confirmLabel="Remove Member"
+        loading={removing}
+      />
     </div>
   );
 }

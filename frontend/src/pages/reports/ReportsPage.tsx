@@ -19,13 +19,6 @@ import {
 } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import {
-  DEMO_CONTRIBUTIONS,
-  DEMO_LOANS,
-  DEMO_MEMBERS,
-  DEMO_REPAYMENTS,
-  DEMO_REPORT_SUMMARY,
-} from '@/data/demoData';
 import type {
   Contribution,
   FinancialReportSummary,
@@ -40,7 +33,7 @@ import { canManageMembers, ROLE_LABELS } from '@/utils/permissions';
 type ReportTab = 'summary' | 'contributions' | 'loans' | 'repayments' | 'members';
 
 export function ReportsPage() {
-  const { user, group, isDemoMode } = useAuth();
+  const { user, group } = useAuth();
   const { showToast } = useToast();
   const groupId = user?.groupId || group?.id || '';
   const currency = group?.currency || 'KES';
@@ -60,15 +53,6 @@ export function ReportsPage() {
     setLoading(true);
     setError(null);
     try {
-      if (isDemoMode) {
-        setSummary(DEMO_REPORT_SUMMARY);
-        setContributions(DEMO_CONTRIBUTIONS);
-        setLoans(DEMO_LOANS);
-        setRepayments(DEMO_REPAYMENTS);
-        setMembersReport(DEMO_MEMBERS);
-        return;
-      }
-
       const [sumRes, conRes, loanRes, repRes, memRes] = await Promise.all([
         reportsApi.getFinancialSummary(groupId),
         reportsApi.getContributionsReport(groupId).catch(() => null),
@@ -97,20 +81,13 @@ export function ReportsPage() {
   useEffect(() => {
     void loadReports();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groupId, isDemoMode, isChairperson]);
+  }, [groupId, isChairperson]);
 
   async function handleExport(
     type: 'contributions' | 'loans' | 'repayments' | 'members',
     format: 'csv' | 'json',
   ) {
     try {
-      if (isDemoMode) {
-        showToast(
-          `Demo Preview: Exported ${type}.${format} from sample ledger`,
-          'info',
-        );
-        return;
-      }
       const blob = await reportsApi.exportReport(groupId, { type, format });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
@@ -135,8 +112,8 @@ export function ReportsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Financial Reports & Summaries"
-        subtitle="Authoritative group cash position, contributions, loan portfolio, and exportable statements"
+        title="Financial Reports"
+        subtitle="Group cash position, contributions, loan portfolio, and exportable statements"
         actions={
           <div className="flex items-center gap-2">
             <button
@@ -144,7 +121,7 @@ export function ReportsPage() {
               onClick={() => handleExport(exportType, 'csv')}
               className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-50"
             >
-              <Download className="h-4 w-4" />
+              <Download className="h-4 w-4" aria-hidden="true" />
               Export CSV
             </button>
             <button
@@ -152,14 +129,18 @@ export function ReportsPage() {
               onClick={() => handleExport(exportType, 'json')}
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
             >
-              <Download className="h-4 w-4" />
+              <Download className="h-4 w-4" aria-hidden="true" />
               Export JSON
             </button>
           </div>
         }
       />
 
-      <div className="flex flex-wrap gap-2 border-b border-emerald-100 pb-3">
+      <div
+        role="tablist"
+        aria-label="Report categories"
+        className="flex flex-wrap gap-2 border-b border-emerald-100 pb-3"
+      >
         {(
           [
             { key: 'summary', label: 'Financial Summary' },
@@ -174,6 +155,8 @@ export function ReportsPage() {
           <button
             key={item.key}
             type="button"
+            role="tab"
+            aria-selected={tab === item.key}
             onClick={() => setTab(item.key)}
             className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
               tab === item.key
@@ -189,7 +172,7 @@ export function ReportsPage() {
       {error ? <ErrorBanner message={error} onRetry={loadReports} /> : null}
 
       {loading ? (
-        <LoadingState message="Compiling authoritative financial reports..." />
+        <LoadingState message="Loading financial reports..." />
       ) : tab === 'summary' && summary ? (
         <div className="space-y-6">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -229,7 +212,7 @@ export function ReportsPage() {
             <Card className="overflow-hidden">
               <div className="border-b border-emerald-100 px-5 py-4">
                 <h2 className="flex items-center gap-2 text-base font-bold text-emerald-950">
-                  <FileBarChart2 className="h-5 w-5 text-emerald-700" />
+                  <FileBarChart2 className="h-5 w-5 text-emerald-700" aria-hidden="true" />
                   Monthly Cashflow Breakdown
                 </h2>
               </div>
@@ -237,10 +220,10 @@ export function ReportsPage() {
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-emerald-100 bg-emerald-50/60 text-xs font-semibold uppercase tracking-wider text-emerald-900">
                     <tr>
-                      <th className="px-4 py-3">Month</th>
-                      <th className="px-4 py-3">Contributions In</th>
-                      <th className="px-4 py-3">Loans Disbursed</th>
-                      <th className="px-4 py-3">Repayments In</th>
+                      <th scope="col" className="px-4 py-3">Month</th>
+                      <th scope="col" className="px-4 py-3">Contributions In</th>
+                      <th scope="col" className="px-4 py-3">Loans Disbursed</th>
+                      <th scope="col" className="px-4 py-3">Repayments In</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-emerald-100">
@@ -278,11 +261,11 @@ export function ReportsPage() {
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-emerald-100 bg-emerald-50/60 text-xs font-semibold uppercase tracking-wider text-emerald-900">
                   <tr>
-                    <th className="px-4 py-3">Member</th>
-                    <th className="px-4 py-3">Date</th>
-                    <th className="px-4 py-3">Type</th>
-                    <th className="px-4 py-3">Method</th>
-                    <th className="px-4 py-3">Amount</th>
+                    <th scope="col" className="px-4 py-3">Member</th>
+                    <th scope="col" className="px-4 py-3">Date</th>
+                    <th scope="col" className="px-4 py-3">Type</th>
+                    <th scope="col" className="px-4 py-3">Method</th>
+                    <th scope="col" className="px-4 py-3">Amount</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-emerald-100">
@@ -314,11 +297,11 @@ export function ReportsPage() {
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-emerald-100 bg-emerald-50/60 text-xs font-semibold uppercase tracking-wider text-emerald-900">
                   <tr>
-                    <th className="px-4 py-3">Applicant</th>
-                    <th className="px-4 py-3">Principal</th>
-                    <th className="px-4 py-3">Repaid</th>
-                    <th className="px-4 py-3">Outstanding</th>
-                    <th className="px-4 py-3">Status</th>
+                    <th scope="col" className="px-4 py-3">Applicant</th>
+                    <th scope="col" className="px-4 py-3">Principal</th>
+                    <th scope="col" className="px-4 py-3">Repaid</th>
+                    <th scope="col" className="px-4 py-3">Outstanding</th>
+                    <th scope="col" className="px-4 py-3">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-emerald-100">
@@ -356,10 +339,10 @@ export function ReportsPage() {
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-emerald-100 bg-emerald-50/60 text-xs font-semibold uppercase tracking-wider text-emerald-900">
                   <tr>
-                    <th className="px-4 py-3">Member</th>
-                    <th className="px-4 py-3">Date</th>
-                    <th className="px-4 py-3">Method</th>
-                    <th className="px-4 py-3">Amount</th>
+                    <th scope="col" className="px-4 py-3">Member</th>
+                    <th scope="col" className="px-4 py-3">Date</th>
+                    <th scope="col" className="px-4 py-3">Method</th>
+                    <th scope="col" className="px-4 py-3">Amount</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-emerald-100">
@@ -386,10 +369,10 @@ export function ReportsPage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-emerald-100 bg-emerald-50/60 text-xs font-semibold uppercase tracking-wider text-emerald-900">
                 <tr>
-                  <th className="px-4 py-3">Member</th>
-                  <th className="px-4 py-3">Role</th>
-                  <th className="px-4 py-3">Total Contributed</th>
-                  <th className="px-4 py-3">Outstanding Loans</th>
+                  <th scope="col" className="px-4 py-3">Member</th>
+                  <th scope="col" className="px-4 py-3">Role</th>
+                  <th scope="col" className="px-4 py-3">Total Contributed</th>
+                  <th scope="col" className="px-4 py-3">Outstanding Loans</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-emerald-100">

@@ -10,7 +10,6 @@ import {
 } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { DEMO_GROUP, DEMO_SETTINGS } from '@/data/demoData';
 import type {
   ContributionFrequency,
   Group,
@@ -25,8 +24,7 @@ import {
 import { canManageGroup } from '@/utils/permissions';
 
 export function GroupPage() {
-  const { user, group: contextGroup, isDemoMode, refreshUser, refreshGroup } =
-    useAuth();
+  const { user, group: contextGroup, refreshUser, refreshGroup } = useAuth();
   const { showToast } = useToast();
 
   const role = user?.role ?? null;
@@ -86,12 +84,6 @@ export function GroupPage() {
       setLoading(true);
       setError(null);
       try {
-        if (isDemoMode) {
-          setGroupData(DEMO_GROUP);
-          setSettings(DEMO_SETTINGS);
-          hydrateForms(DEMO_GROUP, DEMO_SETTINGS);
-          return;
-        }
         const [g, s] = await Promise.all([
           groupsApi.getById(groupId),
           groupsApi.getSettings(groupId).catch(() => null),
@@ -116,7 +108,7 @@ export function GroupPage() {
     return () => {
       cancelled = true;
     };
-  }, [groupId, isDemoMode]);
+  }, [groupId]);
 
   async function handleCreateGroup(e: FormEvent) {
     e.preventDefault();
@@ -154,23 +146,12 @@ export function GroupPage() {
     e.preventDefault();
     if (!groupId) return;
     setError(null);
+    if (!isValidPositiveMoney(contributionAmount)) {
+      setError('Expected contribution must be a valid positive decimal.');
+      return;
+    }
     setSaving(true);
     try {
-      if (isDemoMode) {
-        const updated: Group = {
-          ...(groupData ?? DEMO_GROUP),
-          name: name.trim(),
-          description: description.trim() || null,
-          location: location.trim() || null,
-          registrationNumber: registrationNumber.trim() || null,
-          contributionAmount: toDecimalString(contributionAmount),
-          contributionFrequency,
-        };
-        setGroupData(updated);
-        showToast('Group details updated (Demo Preview)', 'success');
-        return;
-      }
-
       const updated = await groupsApi.update(groupId, {
         name: name.trim(),
         description: description.trim() || undefined,
@@ -197,21 +178,6 @@ export function GroupPage() {
     setError(null);
     setSaving(true);
     try {
-      if (isDemoMode) {
-        const next: GroupSettings = {
-          contributionAmount: toDecimalString(contributionAmount),
-          contributionFrequency,
-          defaultInterestRate: toDecimalString(defaultInterestRate),
-          maxLoanMultiplier: toDecimalString(maxLoanMultiplier),
-          maxRepaymentPeriodMonths: Number(maxRepaymentPeriodMonths) || 12,
-          allowAdvanceRepayment,
-          lateContributionPenalty: toDecimalString(lateContributionPenalty),
-        };
-        setSettings(next);
-        showToast('Group policy settings saved (Demo Preview)', 'success');
-        return;
-      }
-
       const updated = await groupsApi.updateSettings(groupId, {
         contributionAmount: toDecimalString(contributionAmount),
         contributionFrequency,
@@ -244,7 +210,7 @@ export function GroupPage() {
       <div className="mx-auto max-w-2xl">
         <PageHeader
           title="Create a Chama"
-          subtitle="Set up your savings group. As creator, you will automatically be assigned the Chairperson role."
+          subtitle="Set up your savings group. As creator, you will be assigned the Chairperson role."
         />
         {error ? (
           <div className="mb-4">
@@ -254,10 +220,14 @@ export function GroupPage() {
         <Card className="p-6">
           <form onSubmit={handleCreateGroup} className="space-y-4">
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="create-group-name"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 Chama Name *
               </label>
               <input
+                id="create-group-name"
                 type="text"
                 required
                 value={name}
@@ -268,10 +238,14 @@ export function GroupPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="create-group-desc"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 Description
               </label>
               <textarea
+                id="create-group-desc"
                 rows={3}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
@@ -282,10 +256,14 @@ export function GroupPage() {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <label
+                  htmlFor="create-group-location"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                >
                   Location
                 </label>
                 <input
+                  id="create-group-location"
                   type="text"
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
@@ -294,10 +272,14 @@ export function GroupPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <label
+                  htmlFor="create-group-reg"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                >
                   Registration Number (Optional)
                 </label>
                 <input
+                  id="create-group-reg"
                   type="text"
                   value={registrationNumber}
                   onChange={(e) => setRegistrationNumber(e.target.value)}
@@ -309,10 +291,14 @@ export function GroupPage() {
 
             <div className="grid gap-4 sm:grid-cols-3">
               <div>
-                <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <label
+                  htmlFor="create-group-currency"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                >
                   Currency
                 </label>
                 <input
+                  id="create-group-currency"
                   type="text"
                   required
                   maxLength={3}
@@ -322,11 +308,16 @@ export function GroupPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <label
+                  htmlFor="create-group-amount"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                >
                   Expected Contribution *
                 </label>
                 <input
+                  id="create-group-amount"
                   type="text"
+                  inputMode="decimal"
                   required
                   value={contributionAmount}
                   onChange={(e) => setContributionAmount(e.target.value)}
@@ -335,10 +326,14 @@ export function GroupPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <label
+                  htmlFor="create-group-freq"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                >
                   Frequency *
                 </label>
                 <select
+                  id="create-group-freq"
                   value={contributionFrequency}
                   onChange={(e) =>
                     setContributionFrequency(
@@ -358,7 +353,7 @@ export function GroupPage() {
               disabled={saving}
               className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
             >
-              <Building2 className="h-4 w-4" />
+              <Building2 className="h-4 w-4" aria-hidden="true" />
               {saving ? 'Creating...' : 'Create Chama Group'}
             </button>
           </form>
@@ -371,7 +366,7 @@ export function GroupPage() {
     <div className="space-y-6">
       <PageHeader
         title={groupData.name}
-        subtitle={`Group profile, contribution terms, and chama governance policies`}
+        subtitle="Group profile, contribution terms, and chama governance policies"
         actions={<StatusBadge label={groupData.status || 'ACTIVE'} tone="green" />}
       />
 
@@ -380,7 +375,7 @@ export function GroupPage() {
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="p-6 lg:col-span-2">
           <div className="mb-4 flex items-center gap-2">
-            <Building2 className="h-5 w-5 text-emerald-700" />
+            <Building2 className="h-5 w-5 text-emerald-700" aria-hidden="true" />
             <h2 className="text-lg font-bold text-emerald-950">
               Group Information
             </h2>
@@ -389,10 +384,14 @@ export function GroupPage() {
           {isChairperson ? (
             <form onSubmit={handleUpdateGroup} className="space-y-4">
               <div>
-                <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <label
+                  htmlFor="edit-group-name"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                >
                   Chama Name
                 </label>
                 <input
+                  id="edit-group-name"
                   type="text"
                   required
                   value={name}
@@ -402,10 +401,14 @@ export function GroupPage() {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <label
+                  htmlFor="edit-group-desc"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                >
                   Description
                 </label>
                 <textarea
+                  id="edit-group-desc"
                   rows={3}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
@@ -415,10 +418,14 @@ export function GroupPage() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  <label
+                    htmlFor="edit-group-location"
+                    className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                  >
                     Location
                   </label>
                   <input
+                    id="edit-group-location"
                     type="text"
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
@@ -426,10 +433,14 @@ export function GroupPage() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  <label
+                    htmlFor="edit-group-reg"
+                    className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                  >
                     Registration Number
                   </label>
                   <input
+                    id="edit-group-reg"
                     type="text"
                     value={registrationNumber}
                     onChange={(e) => setRegistrationNumber(e.target.value)}
@@ -440,11 +451,16 @@ export function GroupPage() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  <label
+                    htmlFor="edit-group-amount"
+                    className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                  >
                     Expected Contribution ({groupData.currency})
                   </label>
                   <input
+                    id="edit-group-amount"
                     type="text"
+                    inputMode="decimal"
                     required
                     value={contributionAmount}
                     onChange={(e) => setContributionAmount(e.target.value)}
@@ -452,10 +468,14 @@ export function GroupPage() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  <label
+                    htmlFor="edit-group-freq"
+                    className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                  >
                     Contribution Frequency
                   </label>
                   <select
+                    id="edit-group-freq"
                     value={contributionFrequency}
                     onChange={(e) =>
                       setContributionFrequency(
@@ -464,8 +484,8 @@ export function GroupPage() {
                     }
                     className="w-full rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-emerald-600"
                   >
-                    <option value="MONTHLY">MONTHLY</option>
-                    <option value="WEEKLY">WEEKLY</option>
+                    <option value="MONTHLY">Monthly</option>
+                    <option value="WEEKLY">Weekly</option>
                   </select>
                 </div>
               </div>
@@ -475,8 +495,8 @@ export function GroupPage() {
                 disabled={saving}
                 className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
               >
-                <Save className="h-4 w-4" />
-                Save Group Info
+                <Save className="h-4 w-4" aria-hidden="true" />
+                {saving ? 'Saving...' : 'Save Group Info'}
               </button>
             </form>
           ) : (
@@ -488,7 +508,7 @@ export function GroupPage() {
                 <div>
                   <p className="text-xs text-slate-500">Location</p>
                   <p className="mt-0.5 flex items-center gap-1.5 font-semibold text-emerald-950">
-                    <MapPin className="h-4 w-4 text-emerald-600" />
+                    <MapPin className="h-4 w-4 text-emerald-600" aria-hidden="true" />
                     {groupData.location || 'Not specified'}
                   </p>
                 </div>
@@ -521,7 +541,7 @@ export function GroupPage() {
 
         <Card className="p-6">
           <div className="mb-4 flex items-center gap-2">
-            <Settings2 className="h-5 w-5 text-emerald-700" />
+            <Settings2 className="h-5 w-5 text-emerald-700" aria-hidden="true" />
             <h2 className="text-lg font-bold text-emerald-950">
               Chama Policies
             </h2>
@@ -530,32 +550,46 @@ export function GroupPage() {
           {isChairperson ? (
             <form onSubmit={handleUpdateSettings} className="space-y-3.5">
               <div>
-                <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <label
+                  htmlFor="policy-interest"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                >
                   Default Loan Interest (%)
                 </label>
                 <input
+                  id="policy-interest"
                   type="text"
+                  inputMode="decimal"
                   value={defaultInterestRate}
                   onChange={(e) => setDefaultInterestRate(e.target.value)}
                   className="money w-full rounded-xl border border-emerald-200 px-3 py-2 text-sm outline-none focus:border-emerald-600"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <label
+                  htmlFor="policy-multiplier"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                >
                   Max Loan Multiplier (x Savings)
                 </label>
                 <input
+                  id="policy-multiplier"
                   type="text"
+                  inputMode="decimal"
                   value={maxLoanMultiplier}
                   onChange={(e) => setMaxLoanMultiplier(e.target.value)}
                   className="money w-full rounded-xl border border-emerald-200 px-3 py-2 text-sm outline-none focus:border-emerald-600"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <label
+                  htmlFor="policy-tenure"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                >
                   Max Repayment Months
                 </label>
                 <input
+                  id="policy-tenure"
                   type="number"
                   min={1}
                   max={60}
@@ -565,18 +599,27 @@ export function GroupPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <label
+                  htmlFor="policy-penalty"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                >
                   Late Penalty ({groupData.currency})
                 </label>
                 <input
+                  id="policy-penalty"
                   type="text"
+                  inputMode="decimal"
                   value={lateContributionPenalty}
                   onChange={(e) => setLateContributionPenalty(e.target.value)}
                   className="money w-full rounded-xl border border-emerald-200 px-3 py-2 text-sm outline-none focus:border-emerald-600"
                 />
               </div>
-              <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+              <label
+                htmlFor="policy-advance-repay"
+                className="flex items-center gap-2 text-xs font-medium text-slate-700"
+              >
                 <input
+                  id="policy-advance-repay"
                   type="checkbox"
                   checked={allowAdvanceRepayment}
                   onChange={(e) => setAllowAdvanceRepayment(e.target.checked)}
@@ -590,7 +633,7 @@ export function GroupPage() {
                 disabled={saving}
                 className="w-full rounded-xl bg-emerald-700 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
               >
-                Update Policies
+                {saving ? 'Saving...' : 'Update Policies'}
               </button>
             </form>
           ) : settings ? (
@@ -618,7 +661,7 @@ export function GroupPage() {
             </div>
           ) : (
             <div className="flex items-start gap-2 text-xs text-slate-500">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
+              <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
               Policy details are managed by the Chairperson.
             </div>
           )}

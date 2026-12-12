@@ -143,7 +143,7 @@ export async function apiRequestRaw<T>(
       throw err;
     }
     throw new ApiError(
-      'Unable to reach the Chama Tracker backend API. Please confirm the NestJS server is running on port 3000 or switch to Demo Preview Mode.',
+      'Unable to reach the Chama Tracker server. Check your network connection or confirm the backend API is running, then try again.',
       0,
       'NetworkError',
     );

@@ -15,11 +15,6 @@ import {
 } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import {
-  DEMO_LOAN_SCHEDULE,
-  DEMO_LOANS,
-  DEMO_REPAYMENTS,
-} from '@/data/demoData';
 import type {
   Loan,
   LoanBalance,
@@ -38,7 +33,7 @@ import { canRecordRepayments } from '@/utils/permissions';
 
 export function LoanDetailPage() {
   const { loanId = '' } = useParams<{ loanId: string }>();
-  const { user, group, isDemoMode } = useAuth();
+  const { user, group } = useAuth();
   const { showToast } = useToast();
   const currency = group?.currency || 'KES';
   const canRepay = canRecordRepayments(user?.role);
@@ -67,31 +62,6 @@ export function LoanDetailPage() {
     setLoading(true);
     setError(null);
     try {
-      if (isDemoMode) {
-        const found = DEMO_LOANS.find((l) => l.id === loanId) ?? DEMO_LOANS[0];
-        const demoBalance: LoanBalance = {
-          loanId: found.id,
-          principalAmount: found.amount,
-          interestAmount: '500.00',
-          totalPayable: found.totalPayable || found.amount,
-          totalRepaid: found.totalRepaid || '0.00',
-          outstandingBalance: found.outstandingBalance || found.amount,
-          currency,
-        };
-        const demoReps = DEMO_REPAYMENTS.filter((r) => r.loanId === found.id);
-        setLoan(found);
-        setBalance(demoBalance);
-        setRepayments(demoReps);
-        setSchedule(DEMO_LOAN_SCHEDULE);
-        setStatement({
-          loan: found,
-          balance: demoBalance,
-          repayments: demoReps,
-          schedule: DEMO_LOAN_SCHEDULE,
-        });
-        return;
-      }
-
       const [loanRes, balRes, repRes, schedRes, stmtRes] = await Promise.all([
         loansApi.getById(loanId),
         repaymentsApi.getBalance(loanId).catch(() => null),
@@ -118,7 +88,7 @@ export function LoanDetailPage() {
   useEffect(() => {
     void loadDetails();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loanId, isDemoMode]);
+  }, [loanId]);
 
   async function handleRecordRepayment(e: FormEvent) {
     e.preventDefault();
@@ -135,24 +105,6 @@ export function LoanDetailPage() {
         paymentMethod,
         reference: reference.trim() || undefined,
       };
-      if (isDemoMode) {
-        const created: LoanRepayment = {
-          id: `rep-${Date.now()}`,
-          loanId: loan.id,
-          memberName: loan.member.fullName,
-          amount: payload.amount,
-          paymentDate: payload.paymentDate,
-          paymentMethod: payload.paymentMethod,
-          reference: payload.reference || null,
-          status: 'RECORDED',
-        };
-        setRepayments((prev) => [created, ...prev]);
-        showToast('Repayment recorded (Demo Preview)', 'success');
-        setRepayOpen(false);
-        setRepayAmount('');
-        setReference('');
-        return;
-      }
       await repaymentsApi.record(loan.id, payload);
       showToast('Loan repayment recorded', 'success');
       setRepayOpen(false);
@@ -177,7 +129,7 @@ export function LoanDetailPage() {
         to="/loans"
         className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 hover:underline"
       >
-        <ArrowLeft className="h-4 w-4" />
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         Back to Loans
       </Link>
 
@@ -200,7 +152,7 @@ export function LoanDetailPage() {
                     onClick={() => setRepayOpen(true)}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
                   >
-                    <Plus className="h-4 w-4" />
+                    <Plus className="h-4 w-4" aria-hidden="true" />
                     Record Repayment
                   </button>
                 ) : null}
@@ -243,15 +195,21 @@ export function LoanDetailPage() {
                   loan.amount,
                 currency,
               )}
-              hint="Authoritative server balance"
+              hint="Remaining balance due"
               icon={<CreditCard className="h-5 w-5" />}
               accent="amber"
             />
           </div>
 
-          <div className="flex flex-wrap gap-2 border-b border-emerald-100 pb-3">
+          <div
+            role="tablist"
+            aria-label="Loan detail sections"
+            className="flex flex-wrap gap-2 border-b border-emerald-100 pb-3"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'schedule'}
               onClick={() => setActiveTab('schedule')}
               className={`rounded-xl px-4 py-2 text-sm font-semibold ${
                 activeTab === 'schedule'
@@ -263,6 +221,8 @@ export function LoanDetailPage() {
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'repayments'}
               onClick={() => setActiveTab('repayments')}
               className={`rounded-xl px-4 py-2 text-sm font-semibold ${
                 activeTab === 'repayments'
@@ -274,6 +234,8 @@ export function LoanDetailPage() {
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'statement'}
               onClick={() => setActiveTab('statement')}
               className={`rounded-xl px-4 py-2 text-sm font-semibold ${
                 activeTab === 'statement'
@@ -297,13 +259,13 @@ export function LoanDetailPage() {
                   <table className="w-full text-left text-sm">
                     <thead className="border-b border-emerald-100 bg-emerald-50/60 text-xs font-semibold uppercase tracking-wider text-emerald-900">
                       <tr>
-                        <th className="px-4 py-3">#</th>
-                        <th className="px-4 py-3">Due Date</th>
-                        <th className="px-4 py-3">Principal</th>
-                        <th className="px-4 py-3">Interest</th>
-                        <th className="px-4 py-3">Total Due</th>
-                        <th className="px-4 py-3">Paid</th>
-                        <th className="px-4 py-3">Status</th>
+                        <th scope="col" className="px-4 py-3">#</th>
+                        <th scope="col" className="px-4 py-3">Due Date</th>
+                        <th scope="col" className="px-4 py-3">Principal</th>
+                        <th scope="col" className="px-4 py-3">Interest</th>
+                        <th scope="col" className="px-4 py-3">Total Due</th>
+                        <th scope="col" className="px-4 py-3">Paid</th>
+                        <th scope="col" className="px-4 py-3">Status</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-emerald-100">
@@ -360,10 +322,10 @@ export function LoanDetailPage() {
                   <table className="w-full text-left text-sm">
                     <thead className="border-b border-emerald-100 bg-emerald-50/60 text-xs font-semibold uppercase tracking-wider text-emerald-900">
                       <tr>
-                        <th className="px-4 py-3">Date</th>
-                        <th className="px-4 py-3">Amount Paid</th>
-                        <th className="px-4 py-3">Method &amp; Ref</th>
-                        <th className="px-4 py-3">Status</th>
+                        <th scope="col" className="px-4 py-3">Date</th>
+                        <th scope="col" className="px-4 py-3">Amount Paid</th>
+                        <th scope="col" className="px-4 py-3">Method &amp; Ref</th>
+                        <th scope="col" className="px-4 py-3">Status</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-emerald-100">
@@ -394,7 +356,7 @@ export function LoanDetailPage() {
               <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-emerald-100 pb-4">
                 <div>
                   <h2 className="text-lg font-bold text-emerald-950">
-                    Official Loan Statement
+                    Loan Statement
                   </h2>
                   <p className="text-xs text-slate-500">
                     {statement.loan.member.fullName} • Purpose:{' '}
@@ -406,7 +368,7 @@ export function LoanDetailPage() {
                   onClick={() => window.print()}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-50"
                 >
-                  <Printer className="h-4 w-4" />
+                  <Printer className="h-4 w-4" aria-hidden="true" />
                   Print Statement
                 </button>
               </div>
@@ -476,11 +438,16 @@ export function LoanDetailPage() {
         <form onSubmit={handleRecordRepayment} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="detail-repay-amount"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 Amount ({currency}) *
               </label>
               <input
+                id="detail-repay-amount"
                 type="text"
+                inputMode="decimal"
                 required
                 value={repayAmount}
                 onChange={(e) => setRepayAmount(e.target.value)}
@@ -489,10 +456,14 @@ export function LoanDetailPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="detail-repay-date"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 Payment Date *
               </label>
               <input
+                id="detail-repay-date"
                 type="date"
                 required
                 value={paymentDate}
@@ -503,10 +474,14 @@ export function LoanDetailPage() {
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="detail-repay-method"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 Payment Method
               </label>
               <select
+                id="detail-repay-method"
                 value={paymentMethod}
                 onChange={(e) =>
                   setPaymentMethod(e.target.value as PaymentMethod)
@@ -519,10 +494,14 @@ export function LoanDetailPage() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="detail-repay-ref"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 Reference
               </label>
               <input
+                id="detail-repay-ref"
                 type="text"
                 value={reference}
                 onChange={(e) => setReference(e.target.value)}
@@ -536,7 +515,7 @@ export function LoanDetailPage() {
             <button
               type="button"
               onClick={() => setRepayOpen(false)}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"
+              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancel
             </button>

@@ -11,14 +11,13 @@ import {
 } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { DEMO_USER_ACTIVITY } from '@/data/demoData';
 import type { UserActivityItem } from '@/types/api.types';
 import { formatDateTime } from '@/utils/date';
 import { formatMoney } from '@/utils/money';
 import { ROLE_LABELS } from '@/utils/permissions';
 
 export function ProfilePage() {
-  const { user, group, isDemoMode, refreshUser } = useAuth();
+  const { user, group, refreshUser } = useAuth();
   const { showToast } = useToast();
   const currency = group?.currency || 'KES';
 
@@ -39,10 +38,6 @@ export function ProfilePage() {
     (async () => {
       setLoadingActivity(true);
       try {
-        if (isDemoMode) {
-          setActivity(DEMO_USER_ACTIVITY);
-          return;
-        }
         const res = await usersApi.getMyActivity({ page: 1, limit: 15 });
         if (!cancelled) setActivity(res.data);
       } catch {
@@ -54,17 +49,13 @@ export function ProfilePage() {
     return () => {
       cancelled = true;
     };
-  }, [isDemoMode]);
+  }, []);
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
     setError(null);
     setSaving(true);
     try {
-      if (isDemoMode) {
-        showToast('Profile saved (Demo Preview)', 'success');
-        return;
-      }
       await usersApi.updateMe({
         fullName: fullName.trim(),
         phoneNumber: phoneNumber.trim() || undefined,
@@ -90,7 +81,10 @@ export function ProfilePage() {
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="p-6 lg:col-span-1">
           <div className="flex items-center gap-3.5">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-700 text-lg font-bold text-white">
+            <div
+              aria-hidden="true"
+              className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-700 text-lg font-bold text-white"
+            >
               {user?.fullName?.slice(0, 2).toUpperCase() || 'CT'}
             </div>
             <div className="min-w-0">
@@ -115,12 +109,19 @@ export function ProfilePage() {
 
           <form onSubmit={handleSave} className="mt-6 space-y-4">
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="profile-fullname"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 Full Name
               </label>
               <div className="relative">
-                <UserCircle2 className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <UserCircle2
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400"
+                />
                 <input
+                  id="profile-fullname"
                   type="text"
                   required
                   value={fullName}
@@ -131,12 +132,19 @@ export function ProfilePage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="profile-email"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 Email
               </label>
               <div className="relative">
-                <Mail className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <Mail
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400"
+                />
                 <input
+                  id="profile-email"
                   type="email"
                   disabled
                   value={user?.email || ''}
@@ -146,12 +154,19 @@ export function ProfilePage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="profile-phone"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 Phone Number (E.164)
               </label>
               <div className="relative">
-                <Phone className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <Phone
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400"
+                />
                 <input
+                  id="profile-phone"
                   type="tel"
                   value={phoneNumber}
                   onChange={(e) => setPhoneNumber(e.target.value)}
@@ -166,7 +181,7 @@ export function ProfilePage() {
               disabled={saving}
               className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
             >
-              <Save className="h-4 w-4" />
+              <Save className="h-4 w-4" aria-hidden="true" />
               {saving ? 'Saving...' : 'Save Profile'}
             </button>
           </form>
@@ -174,7 +189,7 @@ export function ProfilePage() {
 
         <Card className="p-6 lg:col-span-2">
           <div className="mb-4 flex items-center gap-2">
-            <Activity className="h-5 w-5 text-emerald-700" />
+            <Activity className="h-5 w-5 text-emerald-700" aria-hidden="true" />
             <h2 className="text-lg font-bold text-emerald-950">
               Personal Activity Log
             </h2>

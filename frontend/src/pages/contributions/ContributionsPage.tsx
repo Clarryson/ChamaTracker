@@ -20,12 +20,6 @@ import {
 } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import {
-  DEMO_ARREARS,
-  DEMO_CONTRIBUTION_SUMMARY,
-  DEMO_CONTRIBUTIONS,
-  DEMO_MEMBERS,
-} from '@/data/demoData';
 import type {
   Contribution,
   ContributionArrearsItem,
@@ -49,7 +43,7 @@ import {
 type TabKey = 'mine' | 'group' | 'arrears';
 
 export function ContributionsPage() {
-  const { user, group, isDemoMode } = useAuth();
+  const { user, group } = useAuth();
   const { showToast } = useToast();
   const groupId = user?.groupId || group?.id || '';
   const currency = group?.currency || 'KES';
@@ -93,36 +87,6 @@ export function ContributionsPage() {
     setLoading(true);
     setError(null);
     try {
-      if (isDemoMode) {
-        if (canViewAll) {
-          setSummary(DEMO_CONTRIBUTION_SUMMARY);
-          setMembers(DEMO_MEMBERS);
-        }
-        if (tab === 'arrears') {
-          setArrears(DEMO_ARREARS);
-          setMeta({ page: 1, limit: 10, total: DEMO_ARREARS.length, totalPages: 1 });
-        } else if (tab === 'group') {
-          setItems(DEMO_CONTRIBUTIONS);
-          setMeta({
-            page: 1,
-            limit: 10,
-            total: DEMO_CONTRIBUTIONS.length,
-            totalPages: 1,
-          });
-        } else {
-          const mine = DEMO_CONTRIBUTIONS.filter(
-            (c) =>
-              c.member.fullName
-                .toLowerCase()
-                .includes((user?.fullName || '').toLowerCase()) ||
-              c.member.id === 'mem-004',
-          );
-          setItems(mine);
-          setMeta({ page: 1, limit: 10, total: mine.length, totalPages: 1 });
-        }
-        return;
-      }
-
       if (canViewAll) {
         const [sum, memRes] = await Promise.all([
           contributionsApi.getSummary(groupId).catch(() => null),
@@ -165,7 +129,7 @@ export function ContributionsPage() {
   useEffect(() => {
     void loadData(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, groupId, isDemoMode]);
+  }, [tab, groupId]);
 
   async function handleRecord(e: FormEvent) {
     e.preventDefault();
@@ -183,29 +147,6 @@ export function ContributionsPage() {
         paymentMethod,
         reference: reference.trim() || undefined,
       };
-      if (isDemoMode) {
-        const chosen = members.find((m) => m.id === memberId);
-        const created: Contribution = {
-          id: `con-${Date.now()}`,
-          member: {
-            id: memberId,
-            fullName: chosen?.user.fullName || 'Member',
-          },
-          amount: payload.amount,
-          currency,
-          contributionDate: payload.contributionDate,
-          contributionType: payload.contributionType,
-          paymentMethod: payload.paymentMethod,
-          reference: payload.reference || null,
-          status: 'RECORDED',
-        };
-        setItems((prev) => [created, ...prev]);
-        showToast('Contribution recorded (Demo Preview)', 'success');
-        setRecordOpen(false);
-        setReference('');
-        return;
-      }
-
       await contributionsApi.record(groupId, payload);
       showToast('Contribution recorded successfully', 'success');
       setRecordOpen(false);
@@ -233,19 +174,6 @@ export function ContributionsPage() {
     setSubmitting(true);
     try {
       const nextAmt = toDecimalString(correctAmount);
-      if (isDemoMode) {
-        setItems((prev) =>
-          prev.map((c) =>
-            c.id === correctTarget.id
-              ? { ...c, amount: nextAmt, status: 'CORRECTED' }
-              : c,
-          ),
-        );
-        showToast('Contribution corrected (Demo Preview)', 'success');
-        setCorrectTarget(null);
-        return;
-      }
-
       await contributionsApi.correct(correctTarget.id, {
         amount: nextAmt,
         reason: correctReason.trim() || undefined,
@@ -280,7 +208,7 @@ export function ContributionsPage() {
               }}
               className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4" aria-hidden="true" />
               Record Contribution
             </button>
           ) : null
@@ -314,10 +242,16 @@ export function ContributionsPage() {
         </div>
       ) : null}
 
-      <div className="flex flex-wrap gap-2 border-b border-emerald-100 pb-3">
+      <div
+        role="tablist"
+        aria-label="Contribution views"
+        className="flex flex-wrap gap-2 border-b border-emerald-100 pb-3"
+      >
         {canViewAll ? (
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === 'group'}
             onClick={() => setTab('group')}
             className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
               tab === 'group'
@@ -330,6 +264,8 @@ export function ContributionsPage() {
         ) : null}
         <button
           type="button"
+          role="tab"
+          aria-selected={tab === 'mine'}
           onClick={() => setTab('mine')}
           className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
             tab === 'mine'
@@ -342,6 +278,8 @@ export function ContributionsPage() {
         {canViewAll ? (
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === 'arrears'}
             onClick={() => setTab('arrears')}
             className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
               tab === 'arrears'
@@ -370,12 +308,12 @@ export function ContributionsPage() {
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-emerald-100 bg-emerald-50/60 text-xs font-semibold uppercase tracking-wider text-emerald-900">
                   <tr>
-                    <th className="px-4 py-3">Member</th>
-                    <th className="px-4 py-3">Expected</th>
-                    <th className="px-4 py-3">Paid</th>
-                    <th className="px-4 py-3">Arrears</th>
-                    <th className="px-4 py-3">Periods Missed</th>
-                    <th className="px-4 py-3">Last Paid</th>
+                    <th scope="col" className="px-4 py-3">Member</th>
+                    <th scope="col" className="px-4 py-3">Expected</th>
+                    <th scope="col" className="px-4 py-3">Paid</th>
+                    <th scope="col" className="px-4 py-3">Arrears</th>
+                    <th scope="col" className="px-4 py-3">Periods Missed</th>
+                    <th scope="col" className="px-4 py-3">Last Paid</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-emerald-100">
@@ -425,13 +363,15 @@ export function ContributionsPage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-emerald-100 bg-emerald-50/60 text-xs font-semibold uppercase tracking-wider text-emerald-900">
                 <tr>
-                  <th className="px-4 py-3">Member</th>
-                  <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3">Type</th>
-                  <th className="px-4 py-3">Method &amp; Ref</th>
-                  <th className="px-4 py-3">Amount</th>
-                  <th className="px-4 py-3">Status</th>
-                  {canRecord ? <th className="px-4 py-3 text-right">Action</th> : null}
+                  <th scope="col" className="px-4 py-3">Member</th>
+                  <th scope="col" className="px-4 py-3">Date</th>
+                  <th scope="col" className="px-4 py-3">Type</th>
+                  <th scope="col" className="px-4 py-3">Method &amp; Ref</th>
+                  <th scope="col" className="px-4 py-3">Amount</th>
+                  <th scope="col" className="px-4 py-3">Status</th>
+                  {canRecord ? (
+                    <th scope="col" className="px-4 py-3 text-right">Action</th>
+                  ) : null}
                 </tr>
               </thead>
               <tbody className="divide-y divide-emerald-100">
@@ -472,7 +412,7 @@ export function ContributionsPage() {
                           }}
                           className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-50"
                         >
-                          <Edit3 className="h-3.5 w-3.5" />
+                          <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                           Correct
                         </button>
                       </td>
@@ -491,14 +431,18 @@ export function ContributionsPage() {
         open={recordOpen}
         onClose={() => setRecordOpen(false)}
         title="Record Contribution"
-        subtitle="Enter member payment details using exact decimal amounts"
+        subtitle="Enter member payment details"
       >
         <form onSubmit={handleRecord} className="space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <label
+              htmlFor="record-member"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            >
               Member *
             </label>
             <select
+              id="record-member"
               required
               value={memberId}
               onChange={(e) => setMemberId(e.target.value)}
@@ -517,11 +461,16 @@ export function ContributionsPage() {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="record-amount"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 Amount ({currency}) *
               </label>
               <input
+                id="record-amount"
                 type="text"
+                inputMode="decimal"
                 required
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
@@ -530,10 +479,14 @@ export function ContributionsPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="record-date"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 Contribution Date *
               </label>
               <input
+                id="record-date"
                 type="date"
                 required
                 value={contributionDate}
@@ -545,10 +498,14 @@ export function ContributionsPage() {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="record-type"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 Contribution Type
               </label>
               <select
+                id="record-type"
                 value={contributionType}
                 onChange={(e) =>
                   setContributionType(e.target.value as ContributionType)
@@ -563,10 +520,14 @@ export function ContributionsPage() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <label
+                htmlFor="record-method"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
                 Payment Method
               </label>
               <select
+                id="record-method"
                 value={paymentMethod}
                 onChange={(e) =>
                   setPaymentMethod(e.target.value as PaymentMethod)
@@ -583,10 +544,14 @@ export function ContributionsPage() {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <label
+              htmlFor="record-reference"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            >
               Receipt / Transaction Reference
             </label>
             <input
+              id="record-reference"
               type="text"
               value={reference}
               onChange={(e) => setReference(e.target.value)}
@@ -599,7 +564,7 @@ export function ContributionsPage() {
             <button
               type="button"
               onClick={() => setRecordOpen(false)}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"
+              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancel
             </button>
@@ -621,17 +586,22 @@ export function ContributionsPage() {
         title="Correct Contribution Record"
         subtitle={
           correctTarget
-            ? `Audited correction for ${correctTarget.member.fullName}`
+            ? `Record correction for ${correctTarget.member.fullName}`
             : ''
         }
       >
         <form onSubmit={handleCorrect} className="space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <label
+              htmlFor="correct-amount"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            >
               Corrected Amount ({currency}) *
             </label>
             <input
+              id="correct-amount"
               type="text"
+              inputMode="decimal"
               required
               value={correctAmount}
               onChange={(e) => setCorrectAmount(e.target.value)}
@@ -639,15 +609,19 @@ export function ContributionsPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
-              Audit Reason *
+            <label
+              htmlFor="correct-reason"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            >
+              Reason for Correction *
             </label>
             <textarea
+              id="correct-reason"
               rows={2}
               required
               value={correctReason}
               onChange={(e) => setCorrectReason(e.target.value)}
-              placeholder="Explain why this financial record is being corrected..."
+              placeholder="Explain why this record is being corrected..."
               className="w-full rounded-xl border border-emerald-200 px-3.5 py-2 text-sm outline-none focus:border-emerald-600"
             />
           </div>
@@ -655,7 +629,7 @@ export function ContributionsPage() {
             <button
               type="button"
               onClick={() => setCorrectTarget(null)}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"
+              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancel
             </button>

@@ -11,7 +11,6 @@ import {
   StatusBadge,
 } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
-import { DEMO_CONTRIBUTIONS, DEMO_MEMBERS } from '@/data/demoData';
 import type { Contribution, GroupMember } from '@/types/api.types';
 import { formatDate } from '@/utils/date';
 import { formatMoney } from '@/utils/money';
@@ -19,7 +18,7 @@ import { canViewAllContributions, ROLE_LABELS } from '@/utils/permissions';
 
 export function MemberDetailPage() {
   const { memberId = '' } = useParams<{ memberId: string }>();
-  const { user, group, isDemoMode } = useAuth();
+  const { user, group } = useAuth();
   const groupId = user?.groupId || group?.id || '';
   const currency = group?.currency || 'KES';
   const showContributions = canViewAllContributions(user?.role);
@@ -39,15 +38,6 @@ export function MemberDetailPage() {
       setLoading(true);
       setError(null);
       try {
-        if (isDemoMode) {
-          const found =
-            DEMO_MEMBERS.find((m) => m.id === memberId) ?? DEMO_MEMBERS[0];
-          setMember(found);
-          setContributions(
-            DEMO_CONTRIBUTIONS.filter((c) => c.member.id === found.id),
-          );
-          return;
-        }
         const [data, conRes] = await Promise.all([
           membersApi.getById(groupId, memberId),
           showContributions
@@ -76,7 +66,7 @@ export function MemberDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [groupId, memberId, isDemoMode, showContributions]);
+  }, [groupId, memberId, showContributions]);
 
   if (loading) return <LoadingState message="Loading member profile..." />;
 
@@ -87,7 +77,7 @@ export function MemberDetailPage() {
           to="/members"
           className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 hover:underline"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Back to Members
         </Link>
       </div>
@@ -98,7 +88,7 @@ export function MemberDetailPage() {
         <>
           <PageHeader
             title={member.user.fullName}
-            subtitle={`Membership ID: ${member.id}`}
+            subtitle={`Joined ${formatDate(member.joinedAt)}`}
             actions={
               <div className="flex items-center gap-2">
                 <StatusBadge label={ROLE_LABELS[member.role]} tone="green" />
@@ -117,15 +107,15 @@ export function MemberDetailPage() {
               </h2>
               <div className="space-y-3 text-sm">
                 <p className="flex items-center gap-2.5 text-slate-700">
-                  <Mail className="h-4 w-4 text-emerald-600" />
+                  <Mail className="h-4 w-4 text-emerald-600" aria-hidden="true" />
                   {member.user.email}
                 </p>
                 <p className="flex items-center gap-2.5 text-slate-700">
-                  <Phone className="h-4 w-4 text-emerald-600" />
+                  <Phone className="h-4 w-4 text-emerald-600" aria-hidden="true" />
                   {member.user.phoneNumber || 'Not provided'}
                 </p>
                 <p className="flex items-center gap-2.5 text-slate-700">
-                  <UserCheck className="h-4 w-4 text-emerald-600" />
+                  <UserCheck className="h-4 w-4 text-emerald-600" aria-hidden="true" />
                   Joined on {formatDate(member.joinedAt)}
                 </p>
               </div>
@@ -159,7 +149,7 @@ export function MemberDetailPage() {
           {showContributions ? (
             <Card className="overflow-hidden">
               <div className="flex items-center gap-2 border-b border-emerald-100 px-5 py-4">
-                <PiggyBank className="h-5 w-5 text-emerald-700" />
+                <PiggyBank className="h-5 w-5 text-emerald-700" aria-hidden="true" />
                 <h2 className="text-base font-bold text-emerald-950">
                   Member Contribution History
                 </h2>
@@ -176,11 +166,11 @@ export function MemberDetailPage() {
                   <table className="w-full text-left text-sm">
                     <thead className="border-b border-emerald-100 bg-emerald-50/60 text-xs font-semibold uppercase tracking-wider text-emerald-900">
                       <tr>
-                        <th className="px-4 py-3">Date</th>
-                        <th className="px-4 py-3">Type</th>
-                        <th className="px-4 py-3">Method &amp; Ref</th>
-                        <th className="px-4 py-3">Amount</th>
-                        <th className="px-4 py-3">Status</th>
+                        <th scope="col" className="px-4 py-3">Date</th>
+                        <th scope="col" className="px-4 py-3">Type</th>
+                        <th scope="col" className="px-4 py-3">Method &amp; Ref</th>
+                        <th scope="col" className="px-4 py-3">Amount</th>
+                        <th scope="col" className="px-4 py-3">Status</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-emerald-100">
