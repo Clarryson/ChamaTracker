@@ -1,127 +1,230 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Chama Tracker
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+**Chama Tracker** is a full-stack digital financial management platform built for Kenyan savings groups (*chamas*). It replaces manual notebooks, spreadsheets, and WhatsApp tracking with a transparent, role-based system for managing group memberships, contributions, loans, repayments, meetings, announcements, notifications, and financial reports.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+---
 
-## Description
+## Live Deployed Application
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+| Service | Platform | Live URL |
+|---|---|---|
+| **Frontend Web App** | Vercel | https://chama-tracker-vpit.vercel.app/ |
+| **Backend REST API** | Render | https://chamatracker-2.onrender.com/api/v1 |
+| **API Health Check** | Render | https://chamatracker-2.onrender.com/api/v1/health |
+| **Database Connectivity Check** | Render + Supabase | https://chamatracker-2.onrender.com/api/v1/health/db |
 
-## Project setup
+> **Note:** The backend runs on Render's free tier and may take ~30 seconds to wake up on the first request after inactivity.
 
-```bash
-$ npm install
+---
+
+## Core Features
+
+### 1. Authentication & Account Security
+- Email/password registration and login with **bcrypt** password hashing (`12` salt rounds).
+- **JWT access tokens** (`Bearer`) paired with **HTTP-only rotating refresh token cookies** stored as SHA-256 hashes in PostgreSQL.
+- Password change, forgot-password, and single-use password reset token flow.
+- Global `AuthGuard` and `RolesGuard` with strict input validation (`class-validator` whitelist & `forbidNonWhitelisted`).
+
+### 2. Role-Based Access Control & Separation of Duties
+Every user belongs to one active chama in v1, with permissions enforced strictly at the group boundary by the backend:
+
+| Capability | Chairperson | Treasurer | Secretary | Member |
+|---|:---:|:---:|:---:|:---:|
+| View group details & settings | Yes | Yes | Yes | Yes |
+| Update group details & policies | Yes | No | No | No |
+| Invite, assign roles, & manage members | Yes | No | No | No |
+| Record & correct contributions | Yes | Yes | No | No |
+| View all group contributions & arrears | Yes | Yes | No | Personal only |
+| Apply for loans | Yes* | Yes* | Yes* | Yes |
+| Approve / reject loan applications | Yes* | No | No | No |
+| Disburse approved loans & record repayments | Yes | Yes | No | No |
+| Schedule meetings, attendance & minutes | Yes | No | Yes | View only |
+| Publish group announcements | Yes | No | Yes | View only |
+| Group dashboards & CSV/JSON financial reports | Yes | Yes | Dashboard | Personal summary |
+
+*\*Separation of duties: Officials may apply for loans as members, but **no official can approve their own loan application** (enforced on the backend with `403 Forbidden`).*
+
+### 3. Financial Workflows & Ledger Integrity
+- **Contributions:** Record payments by method (`CASH`, `MPESA`, `BANK_TRANSFER`, `CHEQUE`, `OTHER`), track monthly/weekly arrears per member, and audit corrections without silent deletion.
+- **Loans:** Full lifecycle (`PENDING` → `APPROVED` → `ACTIVE` → `COMPLETED` / `REJECTED` / `DEFAULTED` / `CANCELLED`), automatic installment schedule generation, and separation between approval and disbursement.
+- **Loan Repayments:** Authoritative backend balance calculation, interest-then-principal allocation, overpayment prevention, automatic installment updates, and automatic transition to `COMPLETED` once settled.
+- **Double-Entry Ledger & Audit Trail:** Every contribution, loan disbursement, and repayment posts a `FinancialTransaction` record and an `AuditLog` entry.
+- **Decimal Precision:** All monetary values use PostgreSQL `DECIMAL(14,2)` and are serialized as 2-decimal strings (e.g. `"5000.00"`).
+
+### 4. Governance, Communication & Reporting
+- **Meetings:** Schedule meetings, record `PRESENT`/`ABSENT`/`EXCUSED` attendance rolls, and save meeting minutes.
+- **Announcements & Notifications:** Pinned group announcements and automatic in-app notifications for contributions, loan decisions, repayments, meetings, and announcements.
+- **Dashboards & Reports:** Role-aware group dashboard, 6-month financial breakdown, contribution/loan/repayment/member reports, and **CSV / JSON export**.
+
+---
+
+## Tech Stack
+
+| Layer | Technologies |
+|---|---|
+| **Frontend** | React 19, TypeScript, Vite 6, Tailwind CSS v4, React Router v7, Lucide Icons |
+| **Backend** | NestJS 12, TypeScript, Express, `class-validator`, `class-transformer`, Swagger/OpenAPI |
+| **Database & ORM** | PostgreSQL (Supabase), Prisma 7 (`@prisma/adapter-pg`, `pg`) |
+| **Auth & Security** | `@nestjs/jwt`, `bcrypt`, `cookie-parser`, CORS with credentials, global exception filter |
+| **Testing & Quality** | Vitest, Supertest, Node test runner (frontend utilities), Oxlint (`--type-aware`), Prettier |
+| **Deployment** | Render (Backend Web Service), Vercel (Frontend Static Site), Supabase (Managed PostgreSQL) |
+
+---
+
+## Architecture & Repository Structure
+
+```text
+ChamaTracker/
+├── prisma/
+│   ├── schema.prisma                  # 22 PostgreSQL models (Users, Groups, Loans, Ledger, Audit, etc.)
+│   └── migrations/                    # 5 versioned SQL migrations
+├── src/                               # NestJS REST API (/api/v1)
+│   ├── main.ts                        # Bootstrap entrypoint
+│   ├── app.module.ts                  # Root module + global AuthGuard, RolesGuard, HttpExceptionFilter
+│   ├── app.setup.ts                   # CORS, cookie-parser, ValidationPipe, Swagger (/api/v1/docs)
+│   ├── config/                        # Strict typed env validation (AppConfigService)
+│   ├── common/                        # Decorators, guards, exception filter, money & pagination utils
+│   ├── prisma/                        # Prisma 7 service with pg pool + SSL config
+│   ├── health/                        # /health and /health/db endpoints
+│   └── modules/
+│       ├── auth/                      # Register, login, refresh, logout, me, forgot/reset password
+│       ├── users/                     # Profile, password change, activity, personal financial summary
+│       ├── groups/                    # Group CRUD and group policy settings
+│       ├── memberships/               # Member directory, roles, status, and token invitations
+│       ├── roles/                     # Role-permission catalog, AuthorizationPolicyService, GroupAccessService
+│       ├── contributions/             # Recording, corrections, summaries, and arrears
+│       ├── loans/                     # Applications, approvals, rejections, disbursements, schedules
+│       ├── repayments/                # Repayment recording, balance, and full statements
+│       ├── meetings/                  # Meetings, attendance rolls, and minutes
+│       ├── announcements/             # Group announcements
+│       ├── notifications/             # User notifications and unread counts
+│       ├── audit-logs/                # Centralized audit logging
+│       └── reports/                   # Group dashboard, financial summaries, and CSV/JSON exports
+├── test/                              # End-to-end (E2E) integration test suites
+│   ├── app.e2e-spec.ts
+│   ├── auth.e2e-spec.ts
+│   └── financial-workflows.e2e-spec.ts
+├── frontend/                          # React + Vite + Tailwind CSS application
+│   ├── vercel.json                    # SPA rewrite rules for Vercel
+│   └── src/
+│       ├── api/                       # Centralized HTTP client + 11 typed endpoint modules
+│       ├── components/                # AppLayout, RouteGuards, reusable UI components
+│       ├── context/                   # AuthContext and ToastContext
+│       ├── pages/                     # Public, Dashboard, Group, Members, Contributions, Loans, Repayments, Meetings, Announcements, Reports, Account
+│       ├── types/                     # Shared API contract TypeScript definitions
+│       └── utils/                     # Money formatting, date formatting, permissions + unit tests
+├── DEPLOYMENT.md                      # Production deployment guide & challenges resolved
+└── CONTRIBUTIONS.md                   # Team roles and commit-backed contributions
 ```
 
-## Compile and run the project
+---
 
+## Local Development Setup
+
+### Prerequisites
+- **Node.js** `>= 22` (tested on Node 24)
+- **npm** `>= 10`
+- A **PostgreSQL** database (local or Supabase)
+
+### 1. Clone the Repository
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+git clone https://github.com/Clarryson/ChamaTracker.git
+cd ChamaTracker
 ```
 
-## Run tests
-
+### 2. Configure Backend Environment
+Copy `.env.example` to `.env` and fill in your PostgreSQL and JWT settings:
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+cp .env.example .env
+```
+Key variables in `.env`:
+```env
+NODE_ENV=development
+PORT=3000
+API_PREFIX=api/v1
+DATABASE_URL=postgresql://postgres.<ref>:<PASSWORD>@aws-1-eu-west-1.pooler.supabase.com:6543/postgres?pgbouncer=true&sslmode=require
+DIRECT_URL=postgresql://postgres.<ref>:<PASSWORD>@aws-1-eu-west-1.pooler.supabase.com:5432/postgres?sslmode=require
+DATABASE_SSL=true
+DATABASE_SSL_REJECT_UNAUTHORIZED=false
+JWT_ACCESS_SECRET=your-32-char-or-longer-access-secret-key
+JWT_REFRESH_SECRET=your-32-char-or-longer-different-refresh-secret
 ```
 
-## Deployment
-
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
+### 3. Install Backend Dependencies, Migrate & Run
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+npm install
+npm run prisma:migrate:deploy
+npm run start:dev
+```
+- Backend API: `http://localhost:3000/api/v1`
+- Swagger UI (non-production): `http://localhost:3000/api/v1/docs`
+
+### 4. Install & Run Frontend
+In a separate terminal:
+```bash
+cd frontend
+npm install
+npm run dev
+```
+- Frontend App: `http://localhost:5173` (Vite proxies `/api` requests to `http://localhost:3000` automatically).
+
+---
+
+## Testing & Verification
+
+### Backend Tests (Vitest + Supertest)
+```bash
+# Run all unit tests (13 test files, 35 tests)
+npm test
+
+# Run all E2E integration tests (3 test files, 14 tests)
+npm run test:e2e
+
+# Run test coverage report
+npm run test:cov
+
+# TypeScript typechecking & type-aware linting
+npm run typecheck
+npm run lint
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+**What is tested:**
+- **Auth & Security (`auth.service.spec.ts`, `auth.e2e-spec.ts`, `guards.spec.ts`):** `bcrypt` password hashing, duplicate email/phone `409` handling, strict DTO validation, JWT `AuthGuard` `401` enforcement, and `RolesGuard` checks.
+- **Role & Group Isolation (`roles-permissions.spec.ts`, `financial-workflows.e2e-spec.ts`):** Strict group-scoped membership enforcement, cross-group `403` isolation, and blocking ordinary members from treasury endpoints.
+- **High-Risk Financial Logic (`loans.service.spec.ts`, `repayments.service.spec.ts`, `financial-workflows.e2e-spec.ts`):** Decimal loan interest & installment schedule calculations, blocking Chairpersons from approving their own loans (`403`), rejecting disbursement of unapproved loans (`400`), blocking repayments on completed loans (`400`), and preventing overpayments exceeding outstanding balances (`400`).
+- **Database Schema & Config (`schema-relations.spec.ts`, `prisma.service.spec.ts`, `env.validation.spec.ts`):** Prisma 7 model relations, SQL migration constraints, and production environment validation.
 
-## Observability
-
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
-
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
-
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
-
-To add it to this project, run this and approve the code it prints at [observe.nestjs.com/link](https://observe.nestjs.com/link) - signing up for free if you have no account:
-
+### Frontend Tests & Build
 ```bash
-$ npx @nestjs/observe link
+cd frontend
+npm test        # Unit tests for decimal money & role permission utilities
+npm run build   # TypeScript check + Vite production bundle
 ```
 
-It installs `@nestjs/observe`, wires it into `AppModule` and `main.ts`, and writes the app key and secret into `.env`, which every `nest start` script (`start`, `start:dev`, `start:debug`) then loads. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
+---
 
-Or do it by hand:
+## Application Walkthrough (UI Overview)
 
-```bash
-$ npm install @nestjs/observe
-```
+The deployed frontend at https://chama-tracker-vpit.vercel.app/ provides dedicated interfaces for every role:
+- **Public & Onboarding:** Landing page, account registration, login, forgot/reset password, and invitation acceptance (`/invitations/:token`).
+- **Role-Aware Dashboards:** Real-time totals for contributions, arrears, loans disbursed, repayments, cash balance, upcoming meetings, and announcements.
+- **Treasury & Loans:** Contribution recording & arrears table, loan application & approval queue, disbursement actions, repayment recording, and detailed loan statements & installment schedules.
+- **Governance & Reports:** Meeting scheduler, attendance roll & minutes editor, pinned announcements, notifications center, and exportable CSV/JSON financial reports.
 
-Then follow the [setup guide](https://docs.nestjs.com/observability/sdk) - it takes a single import and an app key.
+---
 
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
+## Documentation
 
-## Resources
+- [DEPLOYMENT.md](./DEPLOYMENT.md) — Production deployment architecture, Render/Vercel/Supabase setup, and real deployment challenges resolved.
+- [CONTRIBUTIONS.md](./CONTRIBUTIONS.md) — Team roster, roles, and commit-backed contributions for each team member.
 
-Check out a few resources that may come in handy when working with NestJS:
+---
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+## Team
 
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+| Name | Role |
+|---|---|
+| **Clarryson Kedogo** | Team Lead |
+| **Kelvin Munyua** (`stonerite`) | Backend Lead |
+| **Faith Jebet** | Frontend Lead |
+| **Ketim** | Quality Assurance (Q/A) |
